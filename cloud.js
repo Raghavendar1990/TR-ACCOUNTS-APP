@@ -87,7 +87,8 @@ async function syncData(){
   if(Object.keys(remoteDocs).length){window.TRStorage?.unlockAfterRestore?.();window.dispatchEvent(new CustomEvent("tr-accounts-load-cloud",{detail:merged}));}
   const entries=entryMap(merged);await writeEntrySet(ref,merged);const verifiedCount=await verifyEntrySet(ref,entries,remoteDocs);
   lastCloudJSON=jsonData(merged);if(window.TRStorage?.autoBackup)await window.TRStorage.autoBackup(true);
-  status("Cloud: sync verified — "+verifiedCount+" entries");return true;
+  let googleBackupStatus="";try{await window.TRAccountsBackupToGoogle();googleBackupStatus=" + Google backup verified";}catch(backupErr){console.warn("Google cloud backup after sync failed",backupErr);googleBackupStatus="; Google backup failed";}
+  status("Cloud: sync verified — "+verifiedCount+" entries"+googleBackupStatus);return true;
  }catch(err){console.error("Cloud sync:",err);status("Cloud sync failed ("+(err.code||"error")+"): "+(err.message||"Unknown error").slice(0,140)+" — local data remains safe.");return false;}
  finally{syncing=false;}
 }
@@ -100,7 +101,8 @@ async function guardedUpload(){
   const ref=doc(db,"trAccountsUsers",currentUser.uid),beforeDocs=await getEntryDocs(ref),entries=entryMap(local);
   await writeEntrySet(ref,local);const verifiedCount=await verifyEntrySet(ref,entries,beforeDocs);
   lastCloudJSON=jsonData(local);if(window.TRStorage?.autoBackup)await window.TRStorage.autoBackup(true);
-  status("Cloud: upload verified — "+verifiedCount+" entries");return true;
+  let googleBackupStatus="";try{await window.TRAccountsBackupToGoogle();googleBackupStatus=" + Google backup verified";}catch(backupErr){console.warn("Google cloud backup after upload failed",backupErr);googleBackupStatus="; Google backup failed";}
+  status("Cloud: upload verified — "+verifiedCount+" entries"+googleBackupStatus);return true;
  }catch(err){console.error("Entry sync:",err);status("Cloud sync failed ("+(err.code||"error")+"): "+(err.message||"Unknown error").slice(0,140)+" — local data remains safe.");return false;}
  finally{syncing=false;}
 }
