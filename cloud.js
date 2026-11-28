@@ -33,6 +33,32 @@ async function cloudDataKey(ref){const keyRef=doc(ref,KEY_COL,KEY_DOC);let snap=
 async function encryptCloudItem(key,item){const iv=crypto.getRandomValues(new Uint8Array(12)),plain=new TextEncoder().encode(JSON.stringify(item)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,plain);return {encrypted:true,iv:btoa(String.fromCharCode(...iv)),payload:btoa(String.fromCharCode(...new Uint8Array(cipher)))};}
 window.TRAccountsCloudBackupEncrypt=async payload=>{const user=auth?.currentUser||currentUser;if(!user||!db)return null;const ref=doc(db,"trAccountsUsers",user.uid),key=await cloudDataKey(ref),iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(payload)));return {app:"TR Accounts",backupFormat:"TR-CLOUD-ENC-1",encryption:"AES-GCM-256",iv:btoa(String.fromCharCode(...iv)),ciphertext:btoa(String.fromCharCode(...new Uint8Array(cipher))),ownerUid:user.uid,createdAt:new Date().toISOString()};};
 window.TRAccountsCloudBackupDecrypt=async envelope=>{const user=await waitForAuthUser();if(!user||!db)throw new Error("Sign in with the Gmail account that owns this backup.");if(envelope.ownerUid&&envelope.ownerUid!==user.uid)throw new Error("This backup belongs to a different Gmail account.");const key=await cloudDataKey(doc(db,"trAccountsUsers",user.uid)),iv=Uint8Array.from(atob(envelope.iv),c=>c.charCodeAt(0)),cipher=Uint8Array.from(atob(envelope.ciphertext),c=>c.charCodeAt(0)),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,cipher);return JSON.parse(new TextDecoder().decode(plain));};
+async function buildGoogleBackupPayload(){
+ const data=window.TRAccountsCloudData?window.TRAccountsCloudData():null;if(!data)throw new Error("Local account data is not ready.");
+ const payload={app:"TR Accounts",version:4,exportedAt:new Date().toISOString(),data,proofFiles:[]};
+ const ids=[...new Set([...(data.transactions||[]),...(data.recycleBin||[]),...(data.expenses||[])].map(x=>x?.attachmentId).filter(Boolean))];
+ for(const id of ids){try{const item=await window.TRFiles?.getProof(id);if(item?.blob){const bytes=new Uint8Array(await item.blob.arrayBuffer());let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);payload.proofFiles.push({id,name:item.name||id,type:item.type||item.blob.type||"application/octet-stream",base64:btoa(binary)});}}catch(e){console.warn("Google cloud backup proof skipped",id,e);}}
+ return payload;
+}
+window.TRAccountsBackupToGoogle=async()=>{
+ const user=await waitForAuthUser();if(!user||!db)throw new Error("Please sign in with Gmail first.");
+ const payload=await buildGoogleBackupPayload(),envelope=await window.TRAccountsCloudBackupEncrypt(payload);
+ if(!envelope)throw new Error("Cloud encryption failed; no backup was uploaded.");
+ const ref=doc(db,"trAccountsUsers",user.uid);
+ await setDoc(ref,{cloudBackup:envelope,cloudBackupUpdatedAt:serverTimestamp(),cloudBackupVersion:4},{merge:true});
+ const verify=await getDoc(ref),saved=verify.exists()?verify.data().cloudBackup:null;
+ if(!saved||saved.ciphertext!==envelope.ciphertext||saved.iv!==envelope.iv||saved.ownerUid!==user.uid)throw new Error("Google backup verification failed after upload.");
+ return {ok:true,proofFiles:payload.proofFiles.length,proofTotal:payload.proofFiles.length,exportedAt:payload.exportedAt};
+};
+window.TRAccountsRestoreFromGoogle=async()=>{
+ const user=await waitForAuthUser();if(!user||!db)throw new Error("Please sign in with Gmail first.");
+ const snap=await getDoc(doc(db,"trAccountsUsers",user.uid));if(!snap.exists()||!snap.data().cloudBackup)throw new Error("No Google Cloud backup found for this Gmail account.");
+ const payload=await window.TRAccountsCloudBackupDecrypt(snap.data().cloudBackup);
+ if(!payload?.data||!Array.isArray(payload.data.people)||!Array.isArray(payload.data.transactions))throw new Error("Google backup data format is invalid.");
+ if(window.TRFiles&&Array.isArray(payload.proofFiles)){for(const proof of payload.proofFiles){try{const bytes=Uint8Array.from(atob(proof.base64||""),c=>c.charCodeAt(0));const file=new File([bytes],proof.name||proof.id,{type:proof.type||"application/octet-stream"});await window.TRFiles.saveProof(proof.id,file);}catch(e){console.warn("Google backup proof restore skipped",proof.id,e);}}}
+ if(window.TRAccountsApplyCloudData)window.TRAccountsApplyCloudData({...payload.data,pinHash:"",recoveryHash:""});
+ return {ok:true,exportedAt:payload.exportedAt,proofFiles:(payload.proofFiles||[]).length};
+};
 async function decryptCloudItem(key,record){if(!record?.encrypted)return record?.item;const iv=Uint8Array.from(atob(record.iv),c=>c.charCodeAt(0)),cipher=Uint8Array.from(atob(record.payload),c=>c.charCodeAt(0)),plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,cipher);return JSON.parse(new TextDecoder().decode(plain));}
 async function getEntryDocs(ref){const q=await getDocs(collection(ref,SYNC_COL)),key=await cloudDataKey(ref),out={};for(const s of q.docs){const raw=s.data();out[s.id]={...raw,item:raw.deleted?null:await decryptCloudItem(key,raw)};}return out;}
 async function writeEntrySet(ref,data){const entries=entryMap(data),remote=await getEntryDocs(ref),key=await cloudDataKey(ref);for(const [entryId,val] of Object.entries(entries)){const old=remote[entryId];if(!old||!old.encrypted||jsonData(old.item)!==jsonData(val.item)||old.deleted){const encrypted=await encryptCloudItem(key,val.item);await setDoc(doc(ref,SYNC_COL,entryId),{kind:val.kind,...encrypted,deleted:false,updatedAt:serverTimestamp()});}}for(const [entryId,old] of Object.entries(remote)){if(!entries[entryId]&&!old.deleted)await setDoc(doc(ref,SYNC_COL,entryId),{kind:old.kind,deleted:true,updatedAt:serverTimestamp()});}return entries;}
