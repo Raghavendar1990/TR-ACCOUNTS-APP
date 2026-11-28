@@ -61,6 +61,8 @@ jobs:
           assert 'sync-conflict-' in cloud and 'syncConflict:true' in cloud, 'Sync conflict preservation missing'
           assert 'fingerprintUnlockEnabled' in html and 'tr_accounts_fingerprint_unlock_enabled_v1' in html and 'initTRBiometric' in html, 'Fingerprint unlock setting and persistent preference missing'
           assert 'Set App PIN first' in html and 'requested&&!pinHash' in html, 'Fingerprint must require App PIN fallback before enabling'
+          assert 'Confirm fingerprint to activate Fingerprint Lock' in html and 'const test=await plugin.authenticate' in html, 'Fingerprint enable must require a real biometric confirmation before saving enabled state'
+          assert 'Fingerprint Lock is activated. It will prompt automatically when the app locks.' in html and 'window.__TRBiometricPromptPending' in html, 'Enabled fingerprint lock must auto-prompt on app lock with a reentrancy guard'
           config = __import__('json').load(open('capacitor.config.json', encoding='utf-8'))
           assert config.get('plugins', {}).get('FirebaseAuthentication', {}).get('providers') == ['google.com'], 'Unused Firebase Phone Auth provider must be removed'
           assert 'dump permissions' in build_workflow and 'Unexpected sensitive permission' in build_workflow and 'verified/permissions.txt' in build_workflow, 'APK build must dump final merged permissions and block unused sensitive permissions'
