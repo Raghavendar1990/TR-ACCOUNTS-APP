@@ -23,6 +23,11 @@ service cloud.firestore {
         || (owner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']));
 
+      match /cloudBackups/{chunkId} {
+        // Encrypted backup chunks; only the Gmail account owner may access them.
+        allow read, write: if owner(uid);
+      }
+
       match /syncEntries/{entryId} {
         allow read, write: if owner(uid) || approvedDevice(uid);
       }
