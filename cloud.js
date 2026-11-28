@@ -44,16 +44,24 @@ window.TRAccountsBackupToGoogle=async()=>{
  const user=await waitForAuthUser();if(!user||!db)throw new Error("Please sign in with Gmail first.");
  const payload=await buildGoogleBackupPayload(),envelope=await window.TRAccountsCloudBackupEncrypt(payload);
  if(!envelope)throw new Error("Cloud encryption failed; no backup was uploaded.");
- const ref=doc(db,"trAccountsUsers",user.uid);
- await setDoc(ref,{cloudBackup:envelope,cloudBackupUpdatedAt:serverTimestamp(),cloudBackupVersion:4},{merge:true});
+ const ref=doc(db,"trAccountsUsers",user.uid),backupId="backup-"+Date.now(),chunkSize=500000,chunks=[];
+ for(let i=0;i<envelope.ciphertext.length;i+=chunkSize)chunks.push(envelope.ciphertext.slice(i,i+chunkSize));
+ const chunkCol=collection(ref,"cloudBackups");
+ for(let i=0;i<chunks.length;i++)await setDoc(doc(chunkCol,backupId+"-"+String(i).padStart(5,"0")),{backupId,index:i,total:chunks.length,chunk:chunks[i],updatedAt:serverTimestamp()});
+ const metadata={app:envelope.app,backupFormat:envelope.backupFormat,encryption:envelope.encryption,iv:envelope.iv,ownerUid:envelope.ownerUid,createdAt:envelope.createdAt,backupId,chunkCount:chunks.length,ciphertextLength:envelope.ciphertext.length};
+ await setDoc(ref,{cloudBackup:metadata,cloudBackupUpdatedAt:serverTimestamp(),cloudBackupVersion:4},{merge:true});
  const verify=await getDoc(ref),saved=verify.exists()?verify.data().cloudBackup:null;
- if(!saved||saved.ciphertext!==envelope.ciphertext||saved.iv!==envelope.iv||saved.ownerUid!==user.uid)throw new Error("Google backup verification failed after upload.");
+ if(!saved||saved.backupId!==backupId||saved.chunkCount!==chunks.length||saved.ownerUid!==user.uid)throw new Error("Google backup metadata verification failed.");
+ const verifiedChunks=await getDocs(collection(ref,"cloudBackups"));const found=verifiedChunks.docs.filter(d=>d.data()?.backupId===backupId);
+ if(found.length!==chunks.length)throw new Error("Google backup verification failed: uploaded chunks are missing.");
  return {ok:true,proofFiles:payload.proofFiles.length,proofTotal:payload.proofFiles.length,exportedAt:payload.exportedAt};
 };
 window.TRAccountsRestoreFromGoogle=async()=>{
  const user=await waitForAuthUser();if(!user||!db)throw new Error("Please sign in with Gmail first.");
- const snap=await getDoc(doc(db,"trAccountsUsers",user.uid));if(!snap.exists()||!snap.data().cloudBackup)throw new Error("No Google Cloud backup found for this Gmail account.");
- const payload=await window.TRAccountsCloudBackupDecrypt(snap.data().cloudBackup);
+ const ref=doc(db,"trAccountsUsers",user.uid),snap=await getDoc(ref);if(!snap.exists()||!snap.data().cloudBackup)throw new Error("No Google Cloud backup found for this Gmail account.");
+ const meta=snap.data().cloudBackup;let envelope=meta;
+ if(meta.backupId&&meta.chunkCount){const q=await getDocs(collection(ref,"cloudBackups")),pieces=q.docs.map(d=>d.data()).filter(d=>d.backupId===meta.backupId).sort((a,b)=>a.index-b.index);if(pieces.length!==meta.chunkCount)throw new Error("Google backup is incomplete: expected "+meta.chunkCount+" encrypted chunks, found "+pieces.length+".");envelope={...meta,ciphertext:pieces.map(p=>p.chunk).join("")};if(envelope.ciphertext.length!==meta.ciphertextLength)throw new Error("Google backup chunk verification failed.");}
+ const payload=await window.TRAccountsCloudBackupDecrypt(envelope);
  if(!payload?.data||!Array.isArray(payload.data.people)||!Array.isArray(payload.data.transactions))throw new Error("Google backup data format is invalid.");
  if(window.TRFiles&&Array.isArray(payload.proofFiles)){for(const proof of payload.proofFiles){try{const bytes=Uint8Array.from(atob(proof.base64||""),c=>c.charCodeAt(0));const file=new File([bytes],proof.name||proof.id,{type:proof.type||"application/octet-stream"});await window.TRFiles.saveProof(proof.id,file);}catch(e){console.warn("Google backup proof restore skipped",proof.id,e);}}}
  if(window.TRAccountsApplyCloudData)window.TRAccountsApplyCloudData({...payload.data,pinHash:"",recoveryHash:""});
