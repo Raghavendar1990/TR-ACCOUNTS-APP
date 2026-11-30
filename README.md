@@ -3,7 +3,7 @@
 Mobile-first person-wise and business accounting app. The security/play-readiness remediation is in pull request #2 and remains **not production-ready** until CI, external Firebase/Google setup, privacy review, and real-device tests are complete.
 
 ## Security work implemented in the remediation branch (static-code status)
-- AES-256-GCM encryption for local ledger/proof data. Android uses a non-exportable Android Keystore key; browser/PWA uses WebCrypto/IndexedDB.
+- AES-256-GCM encryption for local ledger, Business Suite records, and proof data. Android uses a non-exportable Android Keystore key; browser/PWA uses WebCrypto/IndexedDB. Legacy plaintext Business Suite storage is migrated to encrypted local envelopes.
 - Profile metadata uses encrypted local envelopes and a separate owner-only Firestore profileKey. Approved secondary devices cannot decrypt owner profile metadata. Legacy plaintext and older shared-key profile envelopes migrate on owner login; secondary access is blocked until migration. Device migration still needs testing.
 - App/login/switching PIN hashes use salted PBKDF2-SHA256 (210,000 iterations), encrypted local hash envelopes, and legacy hash migration. Five-failure timed cooldowns are implemented; local lockouts are not a substitute for OS security.
 - Cloud ledger sync and Google backup use AES-GCM with Gmail-authenticated key escrow. This is **not end-to-end encryption**; Firebase project administrators can access the escrowed key.
@@ -28,8 +28,8 @@ Both documents are drafts. Final support/contact details, privacy review, Play D
 - Gmail/Google sign-in, cloud sync and backup
 
 ## Remaining blockers / verification gates
-- Android build workflow on the remediation branch must run successfully; latest build workflow attempts currently failed before any jobs were created.
-- Runtime npm audit passed on the remediation branch after the patched @grpc/grpc-js override; committed package-lock.json and npm ci are now in place. Reconfirm audit/build after the latest workflow changes.
+- Validation and Android debug build passed on the previous remediation commit; rerun both after the Business Suite local-encryption migration.
+- Runtime npm audit passed with the committed lockfile and npm ci; rerun the audit after this remediation update.
 - Production signing secrets are not confirmed. A signed release APK and AAB have not been verified.
 - Release certificate SHA-1 must be registered in Firebase/Google OAuth Console. The production workflow requires a FIREBASE_OAUTH_SHA1S secret populated from Firebase/Google OAuth Console and checks the release signer against it; the live Console still must be verified by the owner.
 - Firestore rules must be deployed to the live Firebase project and verified; no live deployment has been confirmed.
