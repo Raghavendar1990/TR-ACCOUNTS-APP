@@ -102,6 +102,10 @@ jobs:
           assert 'PBKDF2' in html and '210000' in html and 'verifyHashAndUpgrade' in html, 'PIN/recovery hash must use salted PBKDF2 with legacy migration'
           assert 'TR-PROFILE-LOCAL-1' in cloud and 'profileEncrypted' in cloud and 'profileEncrypted' in rules, 'Profile metadata must be encrypted locally and in Firestore'
           assert 'clearLocalData' in storage and 'secureDeleteKey' in build_workflow, 'Local data/key deletion support missing'
+          firebase = __import__('json').load(open('firebase.json', encoding='utf-8'))
+          assert firebase.get('firestore', {}).get('rules') == 'firestore.rules', 'Firebase deploy config must point to reviewed Firestore rules'
+          project_alias = __import__('json').load(open('.firebaserc', encoding='utf-8')).get('projects', {}).get('default')
+          assert project_alias == 'tr-accounts-6de03', 'Firebase project alias must match the app configuration'
           assert 'npm audit --omit=dev --audit-level=high' in build_workflow, 'Runtime dependency audit missing'
           assert 'npm ci --no-audit --no-fund' in build_workflow and 'npm install' not in build_workflow and __import__('os').path.exists('package-lock.json'), 'Committed lockfile and npm ci required for reproducible installs'
           assert '@grpc/grpc-js' in open('package.json', encoding='utf-8').read() and '1.13.6' in open('package.json', encoding='utf-8').read(), 'Patched grpc override missing'
