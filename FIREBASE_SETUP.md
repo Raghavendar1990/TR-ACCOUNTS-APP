@@ -17,7 +17,8 @@
 ## 3. Encryption and profile migration
 - Local ledger and proof data use AES-GCM. Android native builds use Android Keystore; web builds use WebCrypto/IndexedDB.
 - Profile metadata is stored in encrypted local and cloud envelopes in the remediation branch. Legacy plaintext profile/registration records are migrated on read; test migration on a real device before relying on it.
-- App PIN and recovery hashes use salted PBKDF2-SHA256 (210,000 iterations) with legacy SHA-256 migration.
+- App/login/switching PIN hashes use salted PBKDF2-SHA256 (210,000 iterations), encrypted local hash envelopes, and legacy hash migration. Five-failure cooldowns are implemented.
+- Approved devices may sync ledger entries to the owner UID after server-side approval. Owners can revoke approved UIDs. Profile writes and Google backup chunks remain owner-only. Approved-device cloud sync requires a live owner keyRecovery record; the owner should sync once before approving another device.
 - Cloud sync/backup data use AES-GCM. A keyRecovery/dataKey record is Firebase-controlled key escrow, not end-to-end encryption. Firebase project administrators may access the escrowed key and data.
 
 ## 4. Backup and restore
