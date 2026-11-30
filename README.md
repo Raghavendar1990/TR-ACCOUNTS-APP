@@ -28,9 +28,10 @@ Both documents are drafts. Final support/contact details, privacy review, Play D
 - Gmail/Google sign-in, cloud sync and backup
 
 ## Remaining blockers / verification gates
-- Validation #780 and Android API 36 build #732 passed for commit `5e8d472962c0b85bcfd4444339f96d9e5ddb37b1` (2026-11-30 UTC). API 36, debug APK package/signature checks, merged-permission audit, and `allowBackup=false` checks passed. Production APK/AAB steps were skipped because signing secrets are not configured.
-- Verified PR artifact #15414055785: ZIP SHA-256 `abe4855ba1443bdc2a59477bc88045221d3d798e5461c24f3c7a50a8d3478716`; contained debug APK SHA-256 `f5befdcf95de50ae206ed60d455e0cb2ffd0ab7decfde5d55ee4d2998701e83a` (11,283,700 bytes). This is a CI artifact, not a production release.
-- Runtime dependency audit passed on Android build #732 (no high-severity runtime vulnerability reported).
+- Validation #782 and Android API 36 build #734 passed for commit `4280f8e24fb29971c7f5cc1c35ab6d524d2c45bc` (2026-11-30 UTC). API 36, debug APK package/signature checks, merged-permission audit, and `allowBackup=false` checks passed. Production APK/AAB steps were skipped because signing secrets are not configured.
+- Verified PR artifact #15414091103: ZIP SHA-256 `f98e89187504f066740a2ec8807262cb79ad3df08c68e831516e2e69d49427ba`; contained debug APK SHA-256 `74a79f13d58dd0077e09e6e6c8c09dab9fe56fb8b762ba38ccf0008481e688b9` (11,283,696 bytes). This is a CI artifact, not a production release.
+- Runtime dependency audit passed on Android build #734 (no high-severity runtime vulnerability reported).
+- A follow-up workflow-only security change isolates `contents: write` to the main-only publishing job and sets the build workflow to `contents: read`; CI for that workflow refactor has not yet been confirmed.
 - Production signing secrets are not confirmed. A signed release APK and AAB have not been verified.
 - Release certificate SHA-1 must be registered in Firebase/Google OAuth Console. The production workflow requires a FIREBASE_OAUTH_SHA1S secret populated from Firebase/Google OAuth Console and checks the release signer against it; the live Console still must be verified by the owner.
 - Firestore rules must be deployed to the live Firebase project and verified; no live deployment has been confirmed.
