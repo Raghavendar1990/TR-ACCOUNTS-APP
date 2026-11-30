@@ -196,9 +196,13 @@ else{
    status("Re-authenticating Google account before deletion…");
    try{
     await window.TRAccountsDeleteAccount();
-    await window.TRStorage?.clearLocalData?.();
-    localStorage.removeItem("tr_accounts_registration_v1");
-    status("Account and app data deleted. Reloading.");
+    const cleanup=await window.TRStorage?.clearLocalData?.();
+    const warnings=[...(cleanup?.warnings||[])];
+    const preferences=window.Capacitor?.Plugins?.Preferences;
+    try{await preferences?.clear?.();}catch(e){warnings.push("Native app preferences could not be cleared: "+(e.message||e));}
+    if(cleanup?.backupFolderCleanup==="permission-denied"||cleanup?.backupFolderCleanup==="partial"||cleanup?.backupFolderCleanup==="failed")warnings.push("The app-managed backup folder may still contain files.");
+    status(warnings.length?"Google account and cloud data deleted; local app data cleared, but cleanup warnings remain. Remove any remaining app backup files manually.":"Google account, cloud data, and local app data deleted. Reloading.");
+    if(warnings.length)alert("Account deletion completed in Google/Firebase, but some local cleanup could not be verified. Please manually remove any remaining TR Accounts backup files. Details: "+warnings.join(" • "));
     location.reload();
    }catch(err){console.error("Account deletion failed",err);status("Deletion failed or incomplete: "+(err.code||err.message||"unknown error")+" — retry after sign-in.");}
   });
