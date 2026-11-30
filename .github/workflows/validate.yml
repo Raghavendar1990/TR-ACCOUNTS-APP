@@ -81,6 +81,11 @@ jobs:
           assert config.get('plugins', {}).get('FirebaseAuthentication', {}).get('providers') == ['google.com'], 'Unused Firebase Phone Auth provider must be removed'
           assert 'dump permissions' in build_workflow and 'Unexpected sensitive permission' in build_workflow and 'verified/permissions.txt' in build_workflow, 'APK build must dump final merged permissions and block unused sensitive permissions'
           assert 'targetSdkVersion 36' in build_workflow and 'platforms;android-36' in build_workflow, 'Android target API 36 migration missing'
+          assert 'android-actions/setup-android@v3' in build_workflow, 'Android command-line tools setup missing'
+          assert "request.resource.data.profile == resource.data.profile" in rules, 'Firestore rules must block plaintext profile writes while allowing legacy field deletion'
+          assert "request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt" in rules, 'Firestore parent create must not allow plaintext profile fields'
+          privacy = open('privacy-policy.html', encoding='utf-8').read()
+          assert 'Draft for review' in privacy and 'not final' in privacy and 'account/data deletion' in privacy, 'Privacy notice must remain a truthful draft and describe deletion'
           assert 'android:allowBackup="false"' in build_workflow and 'android:dataExtractionRules' in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
           assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
