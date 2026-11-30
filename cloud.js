@@ -74,7 +74,7 @@ window.TRAccountsCheckDeviceApproval=async ownerUid=>{
 window.TRAccountsDisconnectApprovedOwner=async()=>{
  const user=auth?.currentUser,ownerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||"").trim();
  if(user&&ownerUid&&ownerUid!==user.uid){
-  try{const ref=doc(db,"trAccountsUsers",ownerUid),snap=await getDoc(ref),approved=snap.exists()?snap.data().approvedDevices||[]:[];if(approved.includes(user.uid))await updateDoc(ref,{approvedDevices:approved.filter(uid=>uid!==user.uid));}
+  try{const ref=doc(db,"trAccountsUsers",ownerUid),snap=await getDoc(ref),approved=snap.exists()?snap.data().approvedDevices||[]:[];if(approved.includes(user.uid))await updateDoc(ref,{approvedDevices:approved.filter(uid=>uid!==user.uid)});}
   catch(e){console.warn("Self-revocation failed; owner may need to revoke manually",e);status("Owner-cloud link cleared locally. Owner must revoke this UID if server-side self-revocation failed.");}
  }
  localStorage.removeItem(APPROVED_OWNER_KEY);localStorage.removeItem(PENDING_OWNER_KEY);
@@ -120,7 +120,7 @@ window.TRAccountsDeleteAccount=async()=>{
  }catch(e){warnings.push("Google re-authentication failed; cloud deletion was not attempted: "+(e.message||e));}
  if(reauthenticated){
   const uid=user.uid,approvedOwnerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||"").trim(),subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
-  if(approvedOwnerUid&&approvedOwnerUid!==uid){try{const ownerRef=doc(db,"trAccountsUsers",approvedOwnerUid),ownerSnap=await getDoc(ownerRef),approved=ownerSnap.exists()?ownerSnap.data().approvedDevices||[]:[];if(approved.includes(uid))await updateDoc(ownerRef,{approvedDevices:approved.filter(deviceUid=>deviceUid!==uid));}catch(e){warnings.push("Approved-owner UID could not be self-revoked before account deletion: "+(e.message||e));}}
+  if(approvedOwnerUid&&approvedOwnerUid!==uid){try{const ownerRef=doc(db,"trAccountsUsers",approvedOwnerUid),ownerSnap=await getDoc(ownerRef),approved=ownerSnap.exists()?ownerSnap.data().approvedDevices||[]:[];if(approved.includes(uid))await updateDoc(ownerRef,{approvedDevices:approved.filter(deviceUid=>deviceUid!==uid)});}catch(e){warnings.push("Approved-owner UID could not be self-revoked before account deletion: "+(e.message||e));}}
   let cleanupComplete=true;
   for(const name of subcollections){
    try{
