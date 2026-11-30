@@ -2,24 +2,25 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TR Accounts Privacy Notice</title>
+<title>TR Accounts Privacy Notice (Draft)</title>
 <style>body{font:16px/1.6 system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 18px;color:#172033}h1,h2{line-height:1.25}small{color:#64748b}.notice{background:#fff4d6;border:1px solid #e8c76b;border-radius:10px;padding:12px}</style>
 </head><body>
 <h1>TR Accounts Privacy Notice</h1>
-<small>Draft notice for the prototype — review and publish before Play Store release. Last reviewed: 30 November 2026.</small>
-<div class="notice"><strong>Prototype status:</strong> TR Accounts does not yet provide an in-app account/data deletion flow or a finalized support contact. Do not use this prototype as the sole record of financial data or for sensitive information until those items and live security tests are completed.</div>
-<h2>Data processed</h2>
-<p>TR Accounts stores accounting records that you enter, including people/business names, transaction descriptions, amounts, dates, ledger entries, inventory, invoices, and proof attachments. Optional profile fields include name, phone number, date of birth, gender, and age. Google sign-in provides your Google account email and account identifier.</p>
-<h2>Where data is stored</h2>
-<p>Ledger and proof data are stored on your device. When you sign in and use sync or Google backup, encrypted ledger records and backup data are sent to the Firebase/Firestore project configured for TR Accounts. Profile metadata now has an encrypted local envelope and encrypted Firestore envelope in the remediation branch. Legacy plaintext local/cloud profile records are migrated when read; migration and live sync still require testing. Cloud encryption uses AES-GCM, but the recovery key is held in Firebase-controlled key escrow; this is not end-to-end encryption. Firebase project administrators may be able to access escrowed keys and data.</p>
-<h2>Encryption and security</h2>
-<p>Ledger and proof data use AES-GCM encryption. Android builds use an Android Keystore-backed key for local encryption. Web/PWA builds use a non-exportable WebCrypto key stored in IndexedDB. Profile metadata and the app PIN hash do not currently have equivalent protection. The app uses Google sign-in; SMS/self-SMS/phone OTP verification is not used.</p>
+<small>Draft for review — not final or published for Play submission. Last reviewed: 30 November 2026.</small>
+<div class="notice"><strong>Release status:</strong> This notice still needs an accountable support contact, final retention/deletion review, legal/privacy review, and comparison with the deployed Firebase configuration and Play Data Safety form. The remediation code has account/data deletion controls, but live and real-device verification is pending.</div>
+<h2>Information processed</h2>
+<p>TR Accounts processes accounting records you enter, including person/business names, transaction descriptions, amounts, dates, ledgers, inventory, invoices, and proof attachments. Profile information may include your name, phone number, date of birth, age, gender, and account email/UID from Google sign-in. Device-approval and sync/backup metadata are also processed.</p>
+<h2>Storage and encryption</h2>
+<p>Ledger and proof data are encrypted on your device. Android uses an Android Keystore-backed encryption key; browser/PWA builds use WebCrypto and IndexedDB. Profile metadata is stored in encrypted local and cloud envelopes in the remediation branch. PIN and recovery hashes use salted PBKDF2-SHA256, with legacy hash migration. Migration and device behavior have not yet been verified on real devices.</p>
+<p>When you sign in and enable sync or Google backup, encrypted ledger/profile/backup data are sent to the Firebase/Firestore project configured for TR Accounts. Cloud encryption uses AES-GCM and a Firebase-controlled key escrow for recovery. This is not end-to-end encryption: Firebase project administrators may be able to access the escrowed key and data.</p>
+<h2>Authentication and phone information</h2>
+<p>Google/Firebase Authentication is used for sign-in. The app does not use Firebase Phone Auth, SMS OTP, self-SMS, SIM selection, or SMS permissions. A phone number entered in the profile is not verified by SMS. The phone value is used as a profile/recovery check only; it is not proof of phone ownership.</p>
 <h2>Sharing and permissions</h2>
-<p>TR Accounts does not sell personal data. Data is not shared for advertising. Firebase/Google services process authentication and cloud sync/backup data to provide the app. The Android app requires network access; biometric permission is optional for app unlocking. The app does not request SMS, contacts, location, camera, or microphone permissions in the current configuration.</p>
+<p>The current source review does not identify advertising SDK use or permissions for contacts, location, camera, or microphone. Firebase/Google services process authentication, sync, and backup data to provide the app. Final merged-manifest and network behavior still require review of the production build.</p>
 <h2>Retention and deletion</h2>
-<p>Local records remain on the device until you remove them or uninstall the app. Cloud records remain in the Firebase account until deleted by an authorized owner or administrator. An in-app Delete Account & Data action is being added. It requires Google re-authentication, deletes the user's Firestore profile and app subcollections, deletes the Firebase Authentication account, and clears local app data and the configured app backup folder on this device. Exported/downloaded backups outside the app-managed folder are not deleted. This deletion workflow is not yet live-tested; do not treat deletion as verified until testing succeeds.</p>
+<p>Local records remain on your device until you delete them or uninstall the app. Cloud data remains in Firebase until you delete the account/data or an authorized administrator removes it. The remediation branch includes a Delete Account &amp; Data action that requires Google re-authentication and removes the user's Firestore data tree, Firebase Authentication account, local app databases/keys, and attempts to clean the app-managed backup folder. Some local cleanup may be blocked by permissions or device state; the app should report warnings when cleanup cannot be verified. Exported/downloaded backups outside the app-managed folder are not deleted by this action. Live and real-device deletion tests are pending.</p>
 <h2>Children</h2>
 <p>TR Accounts is intended for adults managing personal or business accounts and is not directed to children.</p>
-<h2>Changes</h2>
-<p>This notice is a prototype disclosure and must be reviewed against the final release, Firebase configuration, Play Data Safety declaration, and account deletion workflow before publication.</p>
+<h2>Contact and changes</h2>
+<p>A public support/privacy contact has not yet been finalized. Add and verify a support contact before publishing this notice. This draft must be reviewed against the production app, Firebase configuration, data retention, account deletion, and Play Data Safety declaration.</p>
 </body></html>
