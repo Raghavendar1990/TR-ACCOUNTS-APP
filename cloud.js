@@ -163,6 +163,18 @@ else{
    catch(err){console.error("Google sign-in failed:",err);status("Google Login failed ("+(err.code||err.message||"unknown")+"). Please try again.");}
   });
   document.getElementById("cloudSyncNow")?.addEventListener("click",async()=>{currentUser=auth?.currentUser||currentUser;if(!currentUser){status("Gmail login session not detected. Tap Gmail Login again.");return;}if(syncing){status("Sync already running.");return;}await syncData();});
+  document.getElementById("deleteAccountData")?.addEventListener("click",async()=>{
+   const confirmed=confirm("PERMANENTLY DELETE your Google account from TR Accounts, all cloud ledger/backup/profile records, and local app data on this device? Downloaded/exported backups on other locations are not deleted. This cannot be undone.");
+   if(!confirmed)return;
+   status("Re-authenticating Google account before deletion…");
+   try{
+    await window.TRAccountsDeleteAccount();
+    await window.TRStorage?.clearLocalData?.();
+    localStorage.removeItem("tr_accounts_registration_v1");
+    status("Account and app data deleted. Reloading.");
+    location.reload();
+   }catch(err){console.error("Account deletion failed",err);status("Deletion failed or incomplete: "+(err.code||err.message||"unknown error")+" — retry after sign-in.");}
+  });
   window.addEventListener("tr-accounts-data-updated",()=>{if(!currentUser)return;clearTimeout(timer);timer=setTimeout(async()=>{if(syncing)return;await guardedUpload();},1200);});
   window.addEventListener("tr-accounts-load-cloud",e=>{const d=e.detail||{};if(!Array.isArray(d.people)||!Array.isArray(d.transactions)){status("Cloud data format invalid");return;}const payload={...d,pinHash:"",recoveryHash:""};if(window.TRAccountsApplyCloudData){window.TRAccountsApplyCloudData(payload);status("Cloud data loaded");}else{localStorage.setItem("tr_accounts_data_v1",JSON.stringify(payload));alert("Cloud data saved locally. Reload app to apply.");}});
  }catch(err){console.error(err);status("Firebase initialization failed: "+(err.code||err.message));}
