@@ -28,7 +28,7 @@ Both documents are drafts. Final support/contact details, privacy review, Play D
 
 ## Remaining blockers / verification gates
 - Android build workflow on the remediation branch must run successfully; latest build workflow attempts currently failed before any jobs were created.
-- Runtime npm audit results must be reviewed; a committed package-lock.json is still missing.
+- Runtime npm audit passed on the remediation branch after the patched @grpc/grpc-js override; committed package-lock.json and npm ci are now in place. Reconfirm audit/build after the latest workflow changes.
 - Production signing secrets are not confirmed. A signed release APK and AAB have not been verified.
 - Release certificate SHA-1 must be registered in Firebase/Google OAuth Console. The workflow checks the local google-services.json configuration, not the live Console.
 - Firestore rules must be deployed to the live Firebase project and verified; no live deployment has been confirmed.
