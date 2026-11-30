@@ -33,7 +33,7 @@ jobs:
           import re
           p=Path('android/build.gradle')
           s=p.read_text()
-          s2=re.sub(r"com\\.android\\.tools\\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.10.1", s)
+          s2=re.sub(r"com\.android\.tools\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.10.1", s)
           if s2==s:
               raise SystemExit("Could not safely identify generated Android Gradle Plugin version")
           p.write_text(s2)
