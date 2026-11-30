@@ -465,10 +465,10 @@ jobs:
           debug_lines=[line for line in tree.splitlines() if "android:debuggable" in line]
           if not debug_lines: raise SystemExit("Merged manifest missing android:debuggable")
           debug_line=debug_lines[-1]
-          dm=re.search(r"=\\(type 0x12\\)(0x[0-9a-fA-F]+)",debug_line)
+          dm=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",debug_line)
           if dm:
             if dm.group(1).lower()!="0xffffffff": raise SystemExit("Debug APK must be debuggable: "+debug_line)
-          elif not re.search(r"=\\s*true(?:\\s|$)",debug_line,re.I):
+          elif not re.search(r"=\s*true(?:\s|$)",debug_line,re.I):
             raise SystemExit("Could not verify debug APK debuggable=true: "+debug_line)
           lines=[line for line in tree.splitlines() if "android:allowBackup" in line]
           if not lines: raise SystemExit("Merged manifest missing android:allowBackup")
