@@ -43,7 +43,7 @@ jobs:
           build_workflow = open('.github/workflows/build-apk.yml', encoding='utf-8').read()
           assert 'retention-days: 30' not in build_workflow and 'retention-days:' not in build_workflow, 'APK Actions artifact must not have a hard-coded short retention'
           assert 'softprops/action-gh-release@v3.0.4' in build_workflow and 'actions/upload-artifact@v6' in build_workflow and 'files: verified/TR-Accounts-v1.0-debug.apk' in build_workflow, 'Debug APK artifact/release asset must be explicitly named and uploaded'
-          assert 'Force Android launcher icon to the TR logo' in build_workflow and 'android:icon="@mipmap/ic_launcher"' in build_workflow and 'android:roundIcon="@mipmap/ic_launcher_round"' in build_workflow, 'Android launcher must explicitly use generated TR logo icon resources'
+          assert 'Force Android launcher icon to the TR logo' in build_workflow and "app.set(f'{{{android}}}icon','@mipmap/ic_launcher')" in build_workflow and "app.set(f'{{{android}}}roundIcon','@mipmap/ic_launcher_round')" in build_workflow, 'Android launcher must explicitly use generated TR logo icon resources'
           assert '@drawable/ic_launcher_foreground' in build_workflow, 'Adaptive launcher icon must reference density-independent generated TR logo foreground'
           assert 'TRAccountsCloudBackupEncrypt' in cloud and 'TR-CLOUD-ENC-1' in cloud, 'Gmail-authenticated cloud backup encryption/recovery missing'
           assert 'encryptCloudItem' in cloud and 'decryptCloudItem' in cloud and 'keyRecovery' in cloud, 'Encrypted Firestore sync/key escrow missing'
@@ -82,6 +82,7 @@ jobs:
           assert 'dump permissions' in build_workflow and 'Unexpected sensitive permission' in build_workflow and 'verified/permissions.txt' in build_workflow, 'APK build must dump final merged permissions and block unused sensitive permissions'
           assert 'targetSdkVersion 36' in build_workflow and 'platforms;android-36' in build_workflow, 'Android target API 36 migration missing'
           assert 'android-actions/setup-android@v4' in build_workflow, 'Android command-line tools setup missing'
+          assert 'ET.parse(manifest)' in build_workflow and 'app.set(f\'{{{android}}}allowBackup\',\'false\')' in build_workflow, 'Android manifest must be XML-parsed and hardened without duplicate attributes'
           assert "request.resource.data.profile == resource.data.profile" in rules, 'Firestore rules must block plaintext profile writes while allowing legacy field deletion'
           assert "request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt" in rules, 'Firestore parent create must not allow plaintext profile fields'
           privacy = open('privacy-policy.html', encoding='utf-8').read()
