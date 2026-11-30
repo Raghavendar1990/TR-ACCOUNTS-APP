@@ -105,7 +105,7 @@ jobs:
           assert "app.set(f'{{{android}}}allowBackup','false')" in build_workflow and "app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')" in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
           assert 'require_false("allowBackup")' in build_workflow and 'require_false("debuggable")' in build_workflow and 'Could not verify android:allowBackup false' in build_workflow, 'Merged manifest boolean verification must parse AAPT XML-tree format'
           assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
-          assert 'debuggable false' not in build_workflow and 'android:debuggable (0x0101000f)=true' in build_workflow, 'Debug build must use Gradle default debuggability and verify it'
+          assert 'debuggable false' not in build_workflow and 'debug_lines=[line for line in tree.splitlines() if "android:debuggable" in line' in build_workflow and 'Debug APK must be debuggable' in build_workflow, 'Debug build must use Gradle default debuggability and verify AAPT boolean encoding'
           assert "package: name='com.raghavendar.traccountsledger'" in build_workflow, 'APK package identity must be explicitly verified'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
           assert 'Verify production signer, package, target SDK, and permissions' in build_workflow and 'Verify production signer matches Firebase OAuth SHA-1' in build_workflow and 'FIREBASE_OAUTH_SHA1S' in build_workflow, 'Production Firebase Console SHA-1 gate missing'
