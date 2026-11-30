@@ -16,7 +16,7 @@
 
 ## 3. Encryption and profile migration
 - Local ledger and proof data use AES-GCM. Android native builds use Android Keystore; web builds use WebCrypto/IndexedDB.
-- Profile metadata is stored in encrypted local and cloud envelopes in the remediation branch. Legacy plaintext profile/registration records are migrated on read; test migration on a real device before relying on it.
+- Profile metadata is encrypted locally and in Firestore with a separate owner-only profileKey. Approved secondary devices cannot read the key or decrypt the profile; access to parent documents is blocked until legacy plaintext/profile envelopes are migrated by the owner. Older profile envelopes encrypted with the shared ledger key are re-encrypted on owner login. Test migration and owner/secondary access on real devices before relying on it.
 - App/login/switching PIN hashes use salted PBKDF2-SHA256 (210,000 iterations), encrypted local hash envelopes, and legacy hash migration. Five-failure cooldowns are implemented.
 - Approved devices may sync ledger entries to the owner UID after server-side approval. Owners can revoke approved UIDs and the request is reset to rejected so it can be requested again; a device can self-revoke and remove its own request record. Profile writes and Google backup chunks remain owner-only. Approved-device cloud sync requires a live owner keyRecovery record; the owner should sync once before approving another device.
 - Legacy root-level plaintext ledger migration is owner-only. It preserves existing sync entries/tombstones, adds missing encrypted entries, verifies newly written entries, then deletes and verifies removal of the old root-level plaintext data field. Approved devices cannot create or update the legacy root data field.
