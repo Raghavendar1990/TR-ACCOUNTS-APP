@@ -98,6 +98,7 @@ jobs:
           assert 'TRAccountsRequestDeviceApproval' in cloud and 'TRAccountsReviewDeviceRequests' in cloud and 'deviceApprovalBtn' in html, 'Second-device request and owner approval UI missing'
           assert 'TRAccountsCheckDeviceApproval' in cloud and 'TRAccountsRevokeApprovedDevice' in cloud and 'cloudOwnerRef(currentUser)' in cloud, 'Approved second devices must check, sync to owner UID, and be revocable'
           assert 'approvedDevices' in rules and 'arrayUnion(data.requesterUid)' in cloud, 'Owner approval must grant approved-device UID access'
+          assert 'request.auth.uid not in request.resource.data.approvedDevices' in rules and 'TRAccountsDisconnectApprovedOwner' in cloud, 'Approved devices must be able to revoke only their own UID'
           assert 'requestId == request.auth.uid' in rules and 'request.resource.data.keys().hasOnly' in rules, 'Device approval requests must be UID-bound and field-restricted'
           assert 'allow create, update, delete: if owner(uid)' in rules, 'Only owner UID may write/rotate cloud encryption key escrow'
           assert 'PBKDF2' in html and '210000' in html and 'verifyHashAndUpgrade' in html, 'PIN/recovery hash must use salted PBKDF2 with legacy migration'
