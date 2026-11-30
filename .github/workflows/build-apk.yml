@@ -330,10 +330,10 @@ jobs:
             lines=[line for line in tree.splitlines() if "android:"+name in line]
             if not lines: raise SystemExit("Merged manifest missing "+name)
             line=lines[-1]
-            m=re.search(r"=\\(type 0x12\\)(0x[0-9a-fA-F]+)",line)
+            m=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",line)
             if m:
               if m.group(1).lower()!="0x0": raise SystemExit(name+" must be false: "+line)
-            elif not re.search(r"=\\s*false(?:\\s|$)",line,re.I):
+            elif not re.search(r"=\s*false(?:\s|$)",line,re.I):
               raise SystemExit("Could not verify "+name+" as false: "+line)
           require_false("debuggable")
           require_false("allowBackup")
@@ -362,10 +362,10 @@ jobs:
             lines=[line for line in tree.splitlines() if "android:"+name in line]
             if not lines: raise SystemExit("Merged manifest missing "+name)
             line=lines[-1]
-            m=re.search(r"=\\(type 0x12\\)(0x[0-9a-fA-F]+)",line)
+            m=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",line)
             if m:
               if m.group(1).lower()!="0x0": raise SystemExit(name+" must be false: "+line)
-            elif not re.search(r"=\\s*false(?:\\s|$)",line,re.I):
+            elif not re.search(r"=\s*false(?:\s|$)",line,re.I):
               raise SystemExit("Could not verify "+name+" as false: "+line)
           require_false("debuggable")
           require_false("allowBackup")
@@ -448,10 +448,10 @@ jobs:
           lines=[line for line in tree.splitlines() if "android:allowBackup" in line]
           if not lines: raise SystemExit("Merged manifest missing android:allowBackup")
           line=lines[-1]
-          m=re.search(r"=\\(type 0x12\\)(0x[0-9a-fA-F]+)",line)
+          m=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",line)
           if m:
             if m.group(1).lower()!="0x0": raise SystemExit("android:allowBackup must be false: "+line)
-          elif not re.search(r"=\\s*false(?:\\s|$)",line,re.I):
+          elif not re.search(r"=\s*false(?:\s|$)",line,re.I):
             raise SystemExit("Could not verify android:allowBackup false: "+line)
           PY
           cp "$APK" verified/TR-Accounts-v1.0-debug.apk
