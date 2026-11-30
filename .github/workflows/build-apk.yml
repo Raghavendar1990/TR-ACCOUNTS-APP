@@ -154,7 +154,9 @@ jobs:
           import re
           import xml.etree.ElementTree as ET
           android='http://schemas.android.com/apk/res/android'
+          tools='http://schemas.android.com/tools'
           ET.register_namespace('android',android)
+          ET.register_namespace('tools',tools)
           manifest=Path('android/app/src/main/AndroidManifest.xml')
           tree=ET.parse(manifest)
           root=tree.getroot()
@@ -164,9 +166,16 @@ jobs:
           app.set(f'{{{android}}}debuggable','false')
           app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
           app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')
+          legacy_permissions=('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT')
           for element in list(root):
-            if element.tag=='uses-permission' and element.attrib.get(f'{{{android}}}name') in ('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT'):
+            if element.tag in ('uses-permission','uses-permission-sdk-23') and element.attrib.get(f'{{{android}}}name') in legacy_permissions:
               root.remove(element)
+          # Capacitor/Google/biometric libraries may re-add these during manifest merge.
+          # Add explicit merge-removal markers so the final packaged APK is clean.
+          for permission in legacy_permissions:
+            for tag in ('uses-permission','uses-permission-sdk-23'):
+              marker=ET.Element(tag,{f'{{{android}}}name':permission,f'{{{tools}}}node':'remove'})
+              root.append(marker)
           tree.write(manifest,encoding='utf-8',xml_declaration=True)
           variables=Path('android/variables.gradle')
           if variables.exists():
