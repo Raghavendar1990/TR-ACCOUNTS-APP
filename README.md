@@ -28,8 +28,8 @@ Both documents are drafts. Final support/contact details, privacy review, Play D
 - Gmail/Google sign-in, cloud sync and backup
 
 ## Remaining blockers / verification gates
-- Validation and Android debug build passed on the previous remediation commit; rerun both after the Business Suite local-encryption migration.
-- Runtime npm audit passed with the committed lockfile and npm ci; rerun the audit after this remediation update.
+- Latest head validation #778 and Android debug build #730 passed. API 36, APK package/signature, merged permissions, and `allowBackup=false` checks passed; production signing steps were skipped.
+- Runtime dependency audit passed on the latest Android workflow (no high-severity runtime vulnerability reported).
 - Production signing secrets are not confirmed. A signed release APK and AAB have not been verified.
 - Release certificate SHA-1 must be registered in Firebase/Google OAuth Console. The production workflow requires a FIREBASE_OAUTH_SHA1S secret populated from Firebase/Google OAuth Console and checks the release signer against it; the live Console still must be verified by the owner.
 - Firestore rules must be deployed to the live Firebase project and verified; no live deployment has been confirmed.
