@@ -38,7 +38,7 @@ jobs:
           storage = open('storage.js', encoding='utf-8').read()
           business = open('business-suite.js', encoding='utf-8').read()
           assert 'AES-GCM' in storage and 'device-data-key' in storage and 'crypto.subtle.generateKey' in storage, 'Automatic device encryption key and AES-GCM local encryption missing'
-          assert 'TR-BUSINESS-ENC-1' in business and 'TRStorage.encryptObject' in business and 'TRStorage.decryptObject' in business, 'Business Suite local records must use device encryption'
+          assert 'TR-BUSINESS-ENC-1' in business and 'storage.encryptObject' in business and 'storage.decryptObject' in business, 'Business Suite local records must use device encryption'
           assert 'migrateLegacyBusinessStorage' in business and 'await persistBusinessSnapshot' in business, 'Legacy plaintext Business Suite storage migration must encrypt before replacing local data'
           assert 'localStorage.setItem(KEY,raw)' not in business and 'localStorage.setItem(BACKUP_KEY,raw)' not in business, 'Business Suite must not write plaintext local records or backup copies'
           assert 'window.TRBusinessReady=businessDataReady' in business and 'await window.TRBusinessReady' in cloud, 'Cloud sync/upload must wait for encrypted Business Suite storage initialization'
