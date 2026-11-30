@@ -214,10 +214,11 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FIREBASE_OAUTH_SHA1S: ${{ secrets.FIREBASE_OAUTH_SHA1S }}
         run: |
           echo "configured=false" >> "$GITHUB_OUTPUT"
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Stable signing secrets not configured; production APK/AAB will be skipped. Debug APK remains debug-signed."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$FIREBASE_OAUTH_SHA1S" ]; then
+            echo "Stable signing secrets or Firebase Console OAuth SHA-1 list missing; production APK/AAB will be skipped. Debug APK remains debug-signed."
             exit 0
           fi
           echo "configured=true" >> "$GITHUB_OUTPUT"
@@ -307,27 +308,39 @@ jobs:
           cp "$RELEASE_AAB" verified/release/TR-Accounts-v1.0-release.aab
           jarsigner -verify -verbose -certs "$RELEASE_AAB"
           rm -f android/app/keystore/tr-accounts-release.jks
-      - name: Verify release SHA-1 is listed in google-services.json
+      - name: Verify release signer, package, target SDK, permissions, and Firebase OAuth SHA-1
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
+        env:
+          FIREBASE_OAUTH_SHA1S: ${{ secrets.FIREBASE_OAUTH_SHA1S }}
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
-          "$APKSIGNER" verify --print-certs verified/release/TR-Accounts-v1.0-release.apk > verified/release/cert.txt
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          APK=verified/release/TR-Accounts-v1.0-release.apk
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > verified/release/cert.txt
+          "$AAPT" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:"
+          "$AAPT" dump badging "$APK" | grep -q "package: name='com.raghavendar.traccountsledger'"
+          "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:allowBackup (0x01010280)=false"
+          "$AAPT" dump permissions "$APK" | tee verified/release/permissions.txt
+          if grep -E 'android.permission.(SEND_SMS|RECEIVE_SMS|READ_SMS|WRITE_SMS|READ_PHONE_STATE|READ_PHONE_NUMBERS|CALL_PHONE|READ_CALL_LOG|WRITE_CALL_LOG|READ_CONTACTS|WRITE_CONTACTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|CAMERA|RECORD_AUDIO|MANAGE_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO)' verified/release/permissions.txt; then
+            echo "Unexpected sensitive permission in production APK."
+            exit 1
+          fi
           python3 - <<'PY'
-          import json,re
+          import json,re,os
           output=open('verified/release/cert.txt',encoding='utf-8').read()
           match=re.search(r'SHA-1 digest: ([0-9A-Fa-f:]+)',output)
-          if not match:
-            raise SystemExit('Release certificate SHA-1 could not be read from apksigner output')
+          if not match: raise SystemExit('Production signer SHA-1 unavailable from apksigner')
           signer=match.group(1).replace(':','').lower()
+          configured={x.replace(':','').lower() for x in re.split(r'[ ,\\s]+',os.environ.get('FIREBASE_OAUTH_SHA1S','').strip()) if x}
+          if not configured: raise SystemExit('FIREBASE_OAUTH_SHA1S secret is required; add the SHA-1 from Firebase/Google OAuth Console')
+          cap=json.load(open('capacitor.config.json',encoding='utf-8'))
+          package=cap.get('appId','')
           cfg=json.load(open('google-services.json',encoding='utf-8'))
-          package='com.raghavendar.traccountsledger'
-          hashes=[]
-          for client in cfg.get('client',[]):
-            if client.get('client_info',{}).get('android_client_info',{}).get('package_name')==package:
-              hashes += [str(o.get('android_info',{}).get('certificate_hash','')).replace(':','').lower() for o in client.get('oauth_client',[]) if o.get('android_info')]
-          if signer not in hashes:
-            raise SystemExit(f'Release signing SHA-1 {signer} is not registered in google-services.json for {package}; update Firebase/Google OAuth certificate and rebuild.')
-          print('Firebase OAuth certificate SHA-1 matches the production release signer.')
+          packages=[c.get('client_info',{}).get('android_client_info',{}).get('package_name') for c in cfg.get('client',[])]
+          if package not in packages: raise SystemExit(f'google-services.json package mismatch: expected {package}')
+          if signer not in configured: raise SystemExit(f'Production signer SHA-1 {signer} does not match Firebase Console OAuth SHA-1 secret list')
+          print('Production APK signer matches the configured Firebase Console OAuth SHA-1 list and package.')
           PY
       - name: Upload signed production APK and AAB
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
