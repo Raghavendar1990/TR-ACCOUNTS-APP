@@ -94,6 +94,7 @@ jobs:
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
           assert 'Verify release signer, package, target SDK, permissions, and Firebase OAuth SHA-1' in build_workflow and 'FIREBASE_OAUTH_SHA1S' in build_workflow, 'Production Firebase Console SHA-1 gate missing'
           assert 'TRAccountsDeleteAccount' in cloud and 'deleteAccountData' in html and 'deleteUser(user)' in cloud, 'In-app account deletion path missing'
+          assert 'cloudDeleted' in cloud and 'authDeleted' in cloud and 'clearLocalData' in cloud and 'signOut(auth)' in cloud, 'Account deletion must report partial failures and always attempt local cleanup/sign-out'
           assert 'TRAccountsRequestDeviceApproval' in cloud and 'TRAccountsReviewDeviceRequests' in cloud and 'deviceApprovalBtn' in html, 'Second-device request and owner approval UI missing'
           assert 'TRAccountsCheckDeviceApproval' in cloud and 'TRAccountsRevokeApprovedDevice' in cloud and 'cloudOwnerRef(currentUser)' in cloud, 'Approved second devices must check, sync to owner UID, and be revocable'
           assert 'approvedDevices' in rules and 'arrayUnion(data.requesterUid)' in cloud, 'Owner approval must grant approved-device UID access'
