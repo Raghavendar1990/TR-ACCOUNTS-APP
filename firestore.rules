@@ -12,10 +12,10 @@ service cloud.firestore {
     match /trAccountsUsers/{uid} {
       // Profile metadata and sync data use owner UID or owner-approved device authorization.
       allow read: if owner(uid) || approvedDevice(uid);
-      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profile', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) && (request.resource.data.keys().hasAny(['profile', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']));
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profileEncrypted', 'profile', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) && (request.resource.data.keys().hasAny(['profileEncrypted', 'profile', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']));
       allow delete: if owner(uid);
       allow update: if (owner(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profile', 'profileUpdatedAt']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileEncrypted', 'profile', 'profileUpdatedAt']))
         || (owner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt']))
         || (approvedDevice(uid)
