@@ -12,15 +12,14 @@ service cloud.firestore {
     match /trAccountsUsers/{uid} {
       // Profile metadata and sync data use owner UID or owner-approved device authorization.
       allow read: if owner(uid) || approvedDevice(uid);
-      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion', 'approvedDevices', 'data', 'updatedAt']) && (request.resource.data.keys().hasAny(['profileEncrypted', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) || request.resource.data.keys().hasAny(['approvedDevices']) || request.resource.data.keys().hasAny(['data', 'updatedAt']));
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion', 'approvedDevices']) && (request.resource.data.keys().hasAny(['profileEncrypted', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) || request.resource.data.keys().hasAny(['approvedDevices']));
       allow delete: if owner(uid);
       allow update: if (owner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileEncrypted', 'profile', 'profileUpdatedAt'])
           && (!request.resource.data.keys().hasAny(['profile']) || request.resource.data.profile == resource.data.profile))
         || (owner(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt']))
-        || (approvedDevice(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt'])
+          && !request.resource.data.keys().hasAny(['data']))
         || (owner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']))
         || (owner(uid)
@@ -76,7 +75,8 @@ service cloud.firestore {
             && request.resource.data.requesterEmail == resource.data.requesterEmail
             && request.resource.data.status == 'pending'
             && request.resource.data.requestedAt is timestamp);
-        allow delete: if owner(uid);
+        allow delete: if owner(uid)
+          || (signedIn() && requestId == request.auth.uid && resource.data.requesterUid == request.auth.uid);
       }
     }
   }
