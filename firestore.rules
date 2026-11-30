@@ -12,7 +12,7 @@ service cloud.firestore {
     match /trAccountsUsers/{uid} {
       // Profile metadata and sync data use owner UID or owner-approved device authorization.
       allow read: if owner(uid) || approvedDevice(uid);
-      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profileEncrypted', 'profile', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) && (request.resource.data.keys().hasAny(['profileEncrypted', 'profile', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']));
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profileEncrypted', 'profile', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion', 'approvedDevices', 'data', 'updatedAt']) && (request.resource.data.keys().hasAny(['profileEncrypted', 'profile', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) || request.resource.data.keys().hasAny(['approvedDevices']) || request.resource.data.keys().hasAny(['data', 'updatedAt']));
       allow delete: if owner(uid);
       allow update: if (owner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileEncrypted', 'profile', 'profileUpdatedAt']))
@@ -21,7 +21,11 @@ service cloud.firestore {
         || (approvedDevice(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt']))
         || (owner(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']));
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']))
+        || (owner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedDevices'])
+          && request.resource.data.approvedDevices is list
+          && request.resource.data.approvedDevices.size() <= 20);
 
       match /cloudBackups/{chunkId} {
         // Encrypted backup chunks; only the Gmail account owner may access them.
