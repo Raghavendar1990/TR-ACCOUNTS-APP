@@ -308,6 +308,7 @@ jobs:
           mkdir -p verified/release
           cp "$RELEASE_APK" verified/release/TR-Accounts-v1.0-release.apk
           cp "$RELEASE_AAB" verified/release/TR-Accounts-v1.0-release.aab
+          jarsigner -verify -verbose -certs "$RELEASE_AAB"
           rm -f android/app/keystore/tr-accounts-release.jks
       - name: Verify release SHA-1 is listed in google-services.json
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
@@ -362,12 +363,23 @@ jobs:
         with:
           name: TR-Accounts-v1.0-APK
           path: verified/TR-Accounts-v1.0-debug.apk
-      - name: Publish permanent APK release asset
+      - name: Publish debug APK prerelease asset
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: softprops/action-gh-release@v3.0.4
         with:
-          tag_name: apk-build-${{ github.run_number }}
+          tag_name: apk-debug-build-${{ github.run_number }}
           name: TR Accounts DEBUG APK build ${{ github.run_number }}
           files: verified/TR-Accounts-v1.0-debug.apk
           draft: false
           prerelease: true
+      - name: Publish signed production APK and AAB release assets
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          tag_name: apk-release-build-${{ github.run_number }}
+          name: TR Accounts Production build ${{ github.run_number }}
+          files: |
+            verified/release/TR-Accounts-v1.0-release.apk
+            verified/release/TR-Accounts-v1.0-release.aab
+          draft: false
+          prerelease: false
