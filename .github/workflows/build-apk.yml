@@ -1,6 +1,6 @@
 name: Build Android APK
 permissions:
-  contents: write
+  contents: read
 on:
   push:
     branches: [main, security/play-readiness-remediation]
@@ -9,6 +9,8 @@ on:
   workflow_dispatch:
 jobs:
   apk:
+    outputs:
+      production_release_ready: ${{ steps.oauth.outputs.matched }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -473,17 +475,33 @@ jobs:
         with:
           name: TR-Accounts-v1.0-APK
           path: verified/TR-Accounts-v1.0-debug.apk
+  publish:
+    needs: apk
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download debug APK artifact
+        uses: actions/download-artifact@v6
+        with:
+          name: TR-Accounts-v1.0-APK
       - name: Publish debug APK prerelease asset
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: apk-debug-build-${{ github.run_number }}
           name: TR Accounts DEBUG APK build ${{ github.run_number }}
-          files: verified/TR-Accounts-v1.0-debug.apk
+          files: TR-Accounts-v1.0-debug.apk
           draft: false
           prerelease: true
+      - name: Download verified production APK/AAB artifact
+        if: ${{ needs.apk.outputs.production_release_ready == 'true' }}
+        uses: actions/download-artifact@v6
+        with:
+          name: TR-Accounts-v1.0-Production
+          path: verified/release
       - name: Publish signed production APK and AAB release assets
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.oauth.outputs.matched == 'true' }}
+        if: ${{ needs.apk.outputs.production_release_ready == 'true' }}
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: apk-release-build-${{ github.run_number }}
