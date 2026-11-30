@@ -64,6 +64,8 @@ jobs:
           assert "appStateChange" in html and "if(state?.isActive){dismiss();" in html, 'Capacitor app resume must dismiss splash after app switching'
           assert "window.addEventListener('focus',dismiss)" in html and "window.addEventListener('pageshow',dismiss)" in html, 'Splash must dismiss on browser/WebView resume and focus'
           assert 'APP_PIN_ATTEMPTS_KEY' in html and 'getAppPinAttempts()>=5' in html, 'PIN attempt limit/recovery visibility missing'
+          assert 'APP_PIN_LOCK_KEY' in html and 'APP_PIN_LOCK_MS=60000' in html and 'MODE_PIN_LOCK_KEY' in html and 'LOCK_MS=60000' in html, 'App/login/switch PIN lockout cooldown missing'
+          assert 'TR-PIN-ENC-1' in html and 'TR-SWITCH-PIN-ENC-1' in html and 'storeHash' in html and 'storeSwitchPinHash' in html, 'Login and switching PIN hashes must be encrypted at rest'
           assert 'Create new 4–8 digit PIN' in html and 'Create a new recovery code' in html, 'Recovery must replace PIN and recovery code'
           assert 'allow read, write: if owner(uid) || approvedDevice(uid)' in rules and 'function approvedDevice(uid)' in rules, 'Firestore sync must enforce owner or approved-device UID'
           assert 'TR Accounts Logo' in html and 'trLoginForgot' in html and 'attempts>=5' in html, 'PIN login logo or 5-failure recovery visibility missing'
