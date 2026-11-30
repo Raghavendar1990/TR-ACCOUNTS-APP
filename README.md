@@ -25,6 +25,7 @@ Mobile-first person-wise and business accounting app. This repository is an acti
 
 ## Security remediation in progress
 - [Draft Privacy Notice](privacy-policy.html) and [Play Data Safety review checklist](PLAY_DATA_SAFETY.md) were added; they are drafts and must be finalized before Play submission.
+- Different-Gmail device approval now has an owner-UID request and review UI, with owner-only approved-device UID updates in Firestore rules. Live two-device testing is pending.
 - An in-app account/data deletion control was added in the remediation branch. It requires Google re-authentication and deletes the Firestore account tree, Firebase Auth user, local app databases/keys, and configured app-managed backup folder. Exported/downloaded backups elsewhere remain user-managed; real-device verification is pending.
 - Android workflow now targets API 36, disables OS backup, removes unused legacy permissions, keeps debug signing separate, and conditionally builds a production-signed APK/AAB only when all release signing secrets are configured. Debug APKs are explicitly labeled as prerelease artifacts.
 - Runtime dependency audit is added to the APK build. Audit findings must be resolved before a green production-ready build.
