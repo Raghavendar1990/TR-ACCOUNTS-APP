@@ -93,7 +93,7 @@ jobs:
           assert "app.set(f'{{{android}}}allowBackup','false')" in build_workflow and "app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')" in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
           assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
-          assert 'Verify release signer, package, target SDK, permissions, and Firebase OAuth SHA-1' in build_workflow and 'FIREBASE_OAUTH_SHA1S' in build_workflow, 'Production Firebase Console SHA-1 gate missing'
+          assert 'Verify production signer, package, target SDK, and permissions' in build_workflow and 'Verify production signer matches Firebase OAuth SHA-1' in build_workflow and 'FIREBASE_OAUTH_SHA1S' in build_workflow, 'Production Firebase Console SHA-1 gate missing'
           assert 'TRAccountsDeleteAccount' in cloud and 'deleteAccountData' in html and 'deleteUser(user)' in cloud, 'In-app account deletion path missing'
           assert 'cloudDeleted' in cloud and 'authDeleted' in cloud and 'clearLocalData' in cloud and 'signOut(auth)' in cloud, 'Account deletion must report partial failures and always attempt local cleanup/sign-out'
           assert 'TRAccountsRequestDeviceApproval' in cloud and 'TRAccountsReviewDeviceRequests' in cloud and 'deviceApprovalBtn' in html, 'Second-device request and owner approval UI missing'
