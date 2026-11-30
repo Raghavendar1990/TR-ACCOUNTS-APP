@@ -3,6 +3,8 @@ permissions:
   contents: write
 on:
   push:
+    branches: [main, security/play-readiness-remediation]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 jobs:
@@ -19,7 +21,14 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: mkdir -p web && cp index.html storage.js manifest.webmanifest sw.js cloud.js business-suite.js firebase-config.js privacy-policy.html 'trlogo-1024(1).png' web/ && cp -r icons web/icons
-      - run: npm install
+      - run: npm install --no-audit --no-fund
+      - name: Upload generated npm lockfile for review
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: npm-lockfile-${{ github.run_number }}
+          path: package-lock.json
+          if-no-files-found: warn
       - name: Audit runtime dependencies for high severity vulnerabilities
         run: npm audit --omit=dev --audit-level=high
       - run: npx esbuild cloud.js --bundle --format=esm --outfile=web/cloud.js
@@ -202,16 +211,19 @@ jobs:
       - name: Install Android API 36 SDK components
         run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
       - name: Configure optional stable Android signing
+        id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          echo "configured=false" >> "$GITHUB_OUTPUT"
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Stable signing secrets not configured; using Android debug signing for this build."
+            echo "Stable signing secrets not configured; production APK/AAB will be skipped. Debug APK remains debug-signed."
             exit 0
           fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
           mkdir -p android/app/keystore
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/keystore/tr-accounts-release.jks
           python3 - <<'PY'
@@ -273,7 +285,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: cd android && ./gradlew --init-script ../gradle-mirror.init.gradle --refresh-dependencies assembleDebug
       - name: Build signed production APK and AAB (when release secrets are configured)
-        if: ${{ env.RELEASE_SIGNING_CONFIGURED == 'true' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -297,8 +309,8 @@ jobs:
           cp "$RELEASE_APK" verified/release/TR-Accounts-v1.0-release.apk
           cp "$RELEASE_AAB" verified/release/TR-Accounts-v1.0-release.aab
           rm -f android/app/keystore/tr-accounts-release.jks
-      - name: Verify release signing certificate is registered in Firebase OAuth
-        if: ${{ env.RELEASE_SIGNING_CONFIGURED == 'true' }}
+      - name: Verify release SHA-1 is listed in google-services.json
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           "$APKSIGNER" verify --print-certs verified/release/TR-Accounts-v1.0-release.apk > verified/release/cert.txt
@@ -320,7 +332,7 @@ jobs:
           print('Firebase OAuth certificate SHA-1 matches the production release signer.')
           PY
       - name: Upload signed production APK and AAB
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
         uses: actions/upload-artifact@v6
         with:
           name: TR-Accounts-v1.0-Production
@@ -351,6 +363,7 @@ jobs:
           name: TR-Accounts-v1.0-APK
           path: verified/TR-Accounts-v1.0-debug.apk
       - name: Publish permanent APK release asset
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: apk-build-${{ github.run_number }}
