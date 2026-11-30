@@ -106,7 +106,7 @@ jobs:
           assert 'PBKDF2' in html and '210000' in html and 'verifyHashAndUpgrade' in html, 'PIN/recovery hash must use salted PBKDF2 with legacy migration'
           assert 'TR-PROFILE-LOCAL-1' in cloud and 'profileEncrypted' in cloud and 'profileEncrypted' in rules, 'Profile metadata must be encrypted locally and in Firestore'
           assert 'TRAccountsCloudProfileEncrypt' in cloud and 'TRAccountsCloudProfileDecrypt' in cloud and 'TR-CLOUD-PROFILE-ENC-1' in cloud and 'profileKey' in cloud, 'Profile encryption must use a separate owner-only cloud key'
-          assert "keyId != 'profileKey'" in rules and "resource.data.profileEncrypted.backupFormat == 'TR-CLOUD-PROFILE-ENC-1'" in rules and "resource.data.keys().hasAny(['profile', 'data'])" in rules, 'Approved devices must be blocked from legacy plaintext and owner-only profile key
+          assert "keyId != 'profileKey'" in rules and "resource.data.profileEncrypted.backupFormat == 'TR-CLOUD-PROFILE-ENC-1'" in rules and "resource.data.keys().hasAny(['profile', 'data'])" in rules, 'Approved devices must be blocked from legacy plaintext and owner-only profile key'
           assert 'clearLocalData' in storage and 'secureDeleteKey' in build_workflow, 'Local data/key deletion support missing'
           firebase = __import__('json').load(open('firebase.json', encoding='utf-8'))
           assert firebase.get('firestore', {}).get('rules') == 'firestore.rules', 'Firebase deploy config must point to reviewed Firestore rules'
@@ -131,7 +131,7 @@ jobs:
           assert 'modePinSkip' in html and 'Skip PIN & Switch' in html and 'switchPinSkip' in html, 'Optional Personal/Business Switching PIN Skip/Disable flow missing'
           assert 'profileGmailStatusCard' not in html and 'id="profileLogout"' not in html, 'Profile must show Gmail email once and keep a single visible Login/Logout button'
           assert 'verifyEntrySet' in cloud and 'Cloud: sync verified' in cloud and 'await syncData();' in cloud, 'Cloud Sync must perform full merge and read-back verification'
-          assert 'allow read: if owner(uid) || approvedDevice(uid)' in rules, 'Firestore profile access must require signed-in owner UID'
+          assert 'allow read: if owner(uid)' in rules and "resource.data.keys().hasAny(['profile', 'data'])" in rules and 'profileEncrypted.backupFormat' in rules, 'Approved-device parent reads must be blocked until legacy profile/ledger migration'
           assert 'privacy-policy.html' in open('README.md', encoding='utf-8').read() and 'privacy-policy.html' in html, 'Privacy notice must be linked in README and app UI'
           assert 'PLAY_DATA_SAFETY.md' in open('README.md', encoding='utf-8').read(), 'Data Safety review checklist link missing from README'
           print('Security guardrail assertions passed')
