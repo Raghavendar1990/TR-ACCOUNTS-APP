@@ -83,6 +83,8 @@ jobs:
           assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
           assert 'TRAccountsDeleteAccount' in cloud and 'deleteAccountData' in html and 'deleteUser(user)' in cloud, 'In-app account deletion path missing'
+          assert 'PBKDF2' in html and '210000' in html and 'verifyHashAndUpgrade' in html, 'PIN/recovery hash must use salted PBKDF2 with legacy migration'
+          assert 'TR-PROFILE-LOCAL-1' in cloud and 'profileEncrypted' in cloud and 'profileEncrypted' in rules, 'Profile metadata must be encrypted locally and in Firestore'
           assert 'clearLocalData' in storage and 'secureDeleteKey' in build_workflow, 'Local data/key deletion support missing'
           assert 'npm audit --omit=dev --audit-level=high' in build_workflow, 'Runtime dependency audit missing'
           assert 'modePinSkip' in html and 'Skip PIN & Switch' in html and 'switchPinSkip' in html, 'Optional Personal/Business Switching PIN Skip/Disable flow missing'
