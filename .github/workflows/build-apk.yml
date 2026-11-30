@@ -180,7 +180,7 @@ jobs:
           app.set(f'{{{android}}}allowBackup','false')
           # Let Gradle build types set debuggable (debug=true, release=false); avoid Android lint HardcodedDebugMode.
           app.attrib.pop(f'{{{android}}}debuggable',None)
-                    app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
+          app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
           app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')
           legacy_permissions=('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT','com.google.android.providers.gsf.permission.READ_GSERVICES')
           for element in list(root):
