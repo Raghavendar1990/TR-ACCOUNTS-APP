@@ -26,7 +26,15 @@ service cloud.firestore {
         || (owner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedDevices'])
           && request.resource.data.approvedDevices is list
-          && request.resource.data.approvedDevices.size() <= 20);
+          && request.resource.data.approvedDevices.size() <= 20)
+        || (approvedDevice(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedDevices'])
+          && resource.data.approvedDevices is list
+          && request.resource.data.approvedDevices is list
+          && resource.data.approvedDevices.hasAll(request.resource.data.approvedDevices)
+          && resource.data.approvedDevices.size() == request.resource.data.approvedDevices.size() + 1
+          && request.auth.uid in resource.data.approvedDevices
+          && request.auth.uid not in request.resource.data.approvedDevices);
 
       match /cloudBackups/{chunkId} {
         // Encrypted backup chunks; only the Gmail account owner may access them.
