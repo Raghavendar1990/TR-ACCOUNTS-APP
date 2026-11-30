@@ -10,8 +10,9 @@
 ## 2. Firestore rules and live deployment
 1. Create Firestore in production mode and choose a suitable region.
 2. Review and publish firestore.rules.
-3. Verify live rules in Firebase Console or with authenticated Firebase CLI tooling. Repository static validation does not prove deployment.
-4. Deployment credentials/tools are not available in this automation run, so no live deployment is claimed.
+3. `firebase.json` and `.firebaserc` now point to the app's configured project and reviewed rules file.
+4. Verify live rules in Firebase Console or with authenticated Firebase CLI tooling. Repository static validation does not prove deployment.
+5. Deployment credentials/tools are not available in this automation run, so no live deployment is claimed.
 
 ## 3. Encryption and profile migration
 - Local ledger and proof data use AES-GCM. Android native builds use Android Keystore; web builds use WebCrypto/IndexedDB.
