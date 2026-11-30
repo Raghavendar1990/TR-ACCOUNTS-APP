@@ -9,7 +9,7 @@ This is a draft internal checklist, not a submitted Play Console declaration.
 - No SMS/self-SMS/phone OTP; no contacts, location, camera, microphone, or advertising SDK use identified in the current source.
 
 ## Processing/storage
-- Local ledger/proofs: AES-GCM encrypted; Android Keystore-backed key in native builds, WebCrypto key in browser builds.
+- Local ledger, Business Suite records, and proofs: AES-GCM encrypted; Android Keystore-backed key in native builds, WebCrypto key in browser builds. Legacy plaintext Business Suite records are migrated to encrypted local envelopes.
 - Cloud ledger and backup: AES-GCM encrypted before Firestore writes. Key recovery is Firebase-controlled escrow, so this is not end-to-end encryption.
 - Profile metadata: local encryption and a separate owner-only Firestore profileKey; approved secondary devices cannot read/decrypt the key. Legacy plaintext and older shared-ledger-key envelopes migrate on owner login; secondary parent reads are blocked until migration. Verify migration on devices.
 - PIN security: app, login, and Personal/Business switching hashes use salted PBKDF2-SHA256 (210,000 iterations) and encrypted local envelopes. Five-failure cooldowns are implemented; local lockout is not a substitute for OS/device security.
