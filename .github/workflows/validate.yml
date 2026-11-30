@@ -15,7 +15,7 @@ jobs:
           python3 - <<'PY'
           import re
           html=open('index.html', encoding='utf-8').read()
-          scripts=re.findall(r'<script\\b([^>]*)>(.*?)</script>', html, re.S)
+          scripts=re.findall(r'<script\b([^>]*)>(.*?)</script>', html, re.S)
           inline=[body for attrs,body in scripts if 'src=' not in attrs]
           if not inline:
             raise SystemExit('No inline script found')
