@@ -166,7 +166,7 @@ jobs:
           app.set(f'{{{android}}}debuggable','false')
           app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
           app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')
-          legacy_permissions=('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT')
+          legacy_permissions=('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT','com.google.android.providers.gsf.permission.READ_GSERVICES')
           for element in list(root):
             if element.tag in ('uses-permission','uses-permission-sdk-23') and element.attrib.get(f'{{{android}}}name') in legacy_permissions:
               root.remove(element)
