@@ -142,6 +142,36 @@ jobs:
           colors=root/'values';colors.mkdir(parents=True,exist_ok=True)
           colors.joinpath('ic_launcher_background.xml').write_text('<resources><color name="ic_launcher_background">#FFFFFF</color></resources>')
           PY
+      - name: Harden generated Android manifest and target API
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          manifest=Path('android/app/src/main/AndroidManifest.xml')
+          text=manifest.read_text()
+          text=re.sub(r'<application\\b', '<application android:allowBackup="false" android:debuggable="false"', text, count=1)
+          text=re.sub(r'\\s*<uses-permission[^>]+android:name="android.permission.(READ_GSERVICES|USE_FINGERPRINT)"[^>]*/>', '', text)
+          manifest.write_text(text)
+          vars=Path('android/variables.gradle')
+          if vars.exists():
+            v=vars.read_text()
+            v=re.sub(r'compileSdkVersion\\s*=\\s*\\d+', 'compileSdkVersion = 36', v)
+            v=re.sub(r'targetSdkVersion\\s*=\\s*\\d+', 'targetSdkVersion = 36', v)
+            vars.write_text(v)
+          app=Path('android/app/build.gradle')
+          a=app.read_text()
+          a=re.sub(r'compileSdkVersion\\s+\\d+', 'compileSdkVersion 36', a)
+          a=re.sub(r'targetSdkVersion\\s+\\d+', 'targetSdkVersion 36', a)
+          app.write_text(a)
+          res=Path('android/app/src/main/res/xml'); res.mkdir(parents=True,exist_ok=True)
+          res.joinpath('backup_rules.xml').write_text('<full-backup-content><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></full-backup-content>')
+          res.joinpath('data_extraction_rules.xml').write_text('<data-extraction-rules><cloud-backup><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></cloud-backup><device-transfer><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></device-transfer></data-extraction-rules>')
+          text=manifest.read_text()
+          text=re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', text)
+          text=re.sub(r'android:debuggable="[^"]*"', 'android:debuggable="false"', text)
+          text=re.sub(r'<application\\b', '<application android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules"', text, count=1)
+          manifest.write_text(text)
+          PY
       - name: Force Android launcher icon to the TR logo
         run: |
           python3 - <<'PY'
@@ -193,8 +223,12 @@ jobs:
                   }
               }
               buildTypes {
-                  debug {
+                  release {
                       signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+                  debug {
+                      signingConfig signingConfigs.debug
                   }
               }
           """
@@ -250,17 +284,20 @@ jobs:
             echo "Unexpected sensitive permission in APK manifest; review and remove or justify before publishing."
             exit 1
           fi
-          cp "$APK" verified/TR-Accounts-v1.0.apk
+          "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:debuggable (0x0101000f)=false"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:allowBackup (0x01010280)=false"
+          cp "$APK" verified/TR-Accounts-v1.0-debug.apk
           rm -f android/app/keystore/tr-accounts-release.jks
       - uses: actions/upload-artifact@v6
         with:
           name: TR-Accounts-v1.0-APK
-          path: verified/TR-Accounts-v1.0.apk
+          path: verified/TR-Accounts-v1.0-debug.apk
       - name: Publish permanent APK release asset
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: apk-build-${{ github.run_number }}
-          name: TR Accounts APK build ${{ github.run_number }}
-          files: verified/TR-Accounts-v1.0.apk
+          name: TR Accounts DEBUG APK build ${{ github.run_number }}
+          files: verified/TR-Accounts-v1.0-debug.apk
           draft: false
-          prerelease: false
+          prerelease: true
