@@ -30,9 +30,10 @@
 - Verify all deletion paths, backup-folder permission behavior, Firebase Auth deletion, and cleanup warnings on real devices.
 
 ## 6. Production signing and OAuth certificate
-- Configure all four GitHub Actions secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+- Configure all four GitHub Actions signing secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+- Configure FIREBASE_OAUTH_SHA1S as a comma/space-separated list of the release signing SHA-1 fingerprints copied from Firebase/Google OAuth Console (Android OAuth client registration). Do not invent or reuse debug fingerprints for release.
 - The Android build workflow separates debug and release signing and conditionally builds a production APK and AAB only when all secrets exist.
-- The workflow compares the release signing SHA-1 with the local google-services.json Android OAuth certificate hash. This local-file check does not confirm Firebase Console registration; verify the certificate in Firebase/Google OAuth Console separately.
+- The workflow compares the release signing SHA-1 against FIREBASE_OAUTH_SHA1S, a repository secret that must be populated from Firebase/Google OAuth Console. The google-services.json package is also checked. This cannot independently verify the live Console; the owner must confirm the SHA-1 is registered there.
 - Keep debug APKs as prerelease/test artifacts only. Do not distribute them as production releases.
 
 ## 7. Testing and privacy
