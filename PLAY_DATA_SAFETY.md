@@ -16,7 +16,7 @@ This is a draft internal checklist, not a submitted Play Console declaration.
 - Service provider: Firebase/Google services for authentication and Firestore sync/backup.
 
 ## Required before Play submission
-- Complete and verify in-app account and associated-data deletion, including Firestore subcollections and local encrypted files.
+- In-app account/data deletion is implemented in the remediation branch; verify Google re-authentication, all Firestore subcollections, local IndexedDB/Keystore, app-managed backup-folder cleanup, and exported-backup limitations on a real device.
 - Verify all data types, purposes, optionality, retention, and sharing against production Firebase configuration.
 - Confirm no unused Phone Auth/SMS SDK components remain.
 - Finalize and publish privacy notice at a stable public URL.
