@@ -196,6 +196,8 @@ jobs:
             if p.exists():
               p.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>')
           PY
+      - name: Install Android API 36 SDK components
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
       - name: Configure optional stable Android signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -260,14 +262,14 @@ jobs:
               }
           }
           GRADLE
-      - name: Build APK
+      - name: Build debug APK
         env:
           ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/app/keystore/tr-accounts-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: cd android && ./gradlew --init-script ../gradle-mirror.init.gradle --refresh-dependencies assembleDebug
-      - name: Verify APK signature and package
+      - name: Verify debug APK signature and package
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
