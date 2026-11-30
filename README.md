@@ -30,7 +30,7 @@ Both documents are drafts. Final support/contact details, privacy review, Play D
 - Android build workflow on the remediation branch must run successfully; latest build workflow attempts currently failed before any jobs were created.
 - Runtime npm audit passed on the remediation branch after the patched @grpc/grpc-js override; committed package-lock.json and npm ci are now in place. Reconfirm audit/build after the latest workflow changes.
 - Production signing secrets are not confirmed. A signed release APK and AAB have not been verified.
-- Release certificate SHA-1 must be registered in Firebase/Google OAuth Console. The workflow checks the local google-services.json configuration, not the live Console.
+- Release certificate SHA-1 must be registered in Firebase/Google OAuth Console. The production workflow requires a FIREBASE_OAUTH_SHA1S secret populated from Firebase/Google OAuth Console and checks the release signer against it; the live Console still must be verified by the owner.
 - Firestore rules must be deployed to the live Firebase project and verified; no live deployment has been confirmed.
 - Test Gmail sign-in, multi-device sync, conflict preservation, cloud backup/restore, owner approval, account deletion, PIN/fingerprint/splash, and app switching on real Android devices.
 - Final public Privacy Notice, support contact, Play Console Data Safety declaration, and account deletion policy must be reviewed/published.
