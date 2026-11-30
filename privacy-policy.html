@@ -17,7 +17,7 @@
 <h2>Sharing and permissions</h2>
 <p>TR Accounts does not sell personal data. Data is not shared for advertising. Firebase/Google services process authentication and cloud sync/backup data to provide the app. The Android app requires network access; biometric permission is optional for app unlocking. The app does not request SMS, contacts, location, camera, or microphone permissions in the current configuration.</p>
 <h2>Retention and deletion</h2>
-<p>Local records remain on the device until you remove them or uninstall the app. Cloud records remain in the Firebase account until deleted by an authorized owner or administrator. An in-app deletion workflow is not yet implemented. Do not use the prototype until an account/data deletion process is available and verified.</p>
+<p>Local records remain on the device until you remove them or uninstall the app. Cloud records remain in the Firebase account until deleted by an authorized owner or administrator. An in-app Delete Account & Data action is being added. It requires Google re-authentication, deletes the user's Firestore profile and app subcollections, deletes the Firebase Authentication account, and clears local app data and the configured app backup folder on this device. Exported/downloaded backups outside the app-managed folder are not deleted. This deletion workflow is not yet live-tested; do not treat deletion as verified until testing succeeds.</p>
 <h2>Children</h2>
 <p>TR Accounts is intended for adults managing personal or business accounts and is not directed to children.</p>
 <h2>Changes</h2>
