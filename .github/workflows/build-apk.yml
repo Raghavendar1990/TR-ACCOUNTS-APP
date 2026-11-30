@@ -152,54 +152,65 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import xml.etree.ElementTree as ET
+          android='http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android',android)
           manifest=Path('android/app/src/main/AndroidManifest.xml')
-          text=manifest.read_text()
-          text=re.sub(r'<application\b', '<application android:allowBackup="false" android:debuggable="false"', text, count=1)
-          text=re.sub(r'\s*<uses-permission[^>]+android:name="android.permission.(READ_GSERVICES|USE_FINGERPRINT)"[^>]*/>', '', text)
-          manifest.write_text(text)
-          vars=Path('android/variables.gradle')
-          if vars.exists():
-            v=vars.read_text()
-            v=re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', v)
-            v=re.sub(r'targetSdkVersion\s*=\s*\d+', 'targetSdkVersion = 36', v)
-            vars.write_text(v)
-          app=Path('android/app/build.gradle')
-          a=app.read_text()
-          a=re.sub(r'compileSdkVersion\s+\d+', 'compileSdkVersion 36', a)
-          a=re.sub(r'targetSdkVersion\s+\d+', 'targetSdkVersion 36', a)
-          app.write_text(a)
-          res=Path('android/app/src/main/res/xml'); res.mkdir(parents=True,exist_ok=True)
-          res.joinpath('backup_rules.xml').write_text('<full-backup-content><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></full-backup-content>')
-          res.joinpath('data_extraction_rules.xml').write_text('<data-extraction-rules><cloud-backup><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></cloud-backup><device-transfer><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></device-transfer></data-extraction-rules>')
-          text=manifest.read_text()
-          text=re.sub(r'android:allowBackup="[^"]*"', 'android:allowBackup="false"', text)
-          text=re.sub(r'android:debuggable="[^"]*"', 'android:debuggable="false"', text)
-          text=re.sub(r'<application\b', '<application android:fullBackupContent="@xml/backup_rules" android:dataExtractionRules="@xml/data_extraction_rules"', text, count=1)
-          manifest.write_text(text)
+          tree=ET.parse(manifest)
+          root=tree.getroot()
+          app=root.find('application')
+          if app is None: raise SystemExit('Generated Android manifest has no application element')
+          app.set(f'{{{android}}}allowBackup','false')
+          app.set(f'{{{android}}}debuggable','false')
+          app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
+          app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')
+          for element in list(root):
+            if element.tag=='uses-permission' and element.attrib.get(f'{{{android}}}name') in ('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT'):
+              root.remove(element)
+          tree.write(manifest,encoding='utf-8',xml_declaration=True)
+          variables=Path('android/variables.gradle')
+          if variables.exists():
+            text=variables.read_text()
+            text=re.sub(r'compileSdkVersion\\s*=\\s*\\d+','compileSdkVersion = 36',text)
+            text=re.sub(r'targetSdkVersion\\s*=\\s*\\d+','targetSdkVersion = 36',text)
+            variables.write_text(text)
+          gradle=Path('android/app/build.gradle')
+          text=gradle.read_text()
+          text=re.sub(r'compileSdkVersion\\s+\\d+','compileSdkVersion 36',text)
+          text=re.sub(r'targetSdkVersion\\s+\\d+','targetSdkVersion 36',text)
+          gradle.write_text(text)
+          resources=Path('android/app/src/main/res/xml'); resources.mkdir(parents=True,exist_ok=True)
+          resources.joinpath('backup_rules.xml').write_text('<full-backup-content><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></full-backup-content>')
+          resources.joinpath('data_extraction_rules.xml').write_text('<data-extraction-rules><cloud-backup><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></cloud-backup><device-transfer><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></device-transfer></data-extraction-rules>')
+          ET.parse(manifest)
+          print('Manifest parsed; allowBackup/debuggable disabled and target API 36 configured.')
           PY
       - name: Force Android launcher icon to the TR logo
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
+          import xml.etree.ElementTree as ET
+          android='http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android',android)
           manifest=Path('android/app/src/main/AndroidManifest.xml')
-          text=manifest.read_text()
-          # Explicitly point both launcher icon variants at freshly generated resources.
-          text=re.sub(r'<application\\b', '<application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"', text, count=1)
-          if 'android:icon="@mipmap/ic_launcher"' not in text or 'android:roundIcon="@mipmap/ic_launcher_round"' not in text:
-            raise SystemExit("Launcher icon manifest update failed: application tag was not patched")
-          manifest.write_text(text)
-          res=Path('android/app/src/main/res')
-          # Put the adaptive foreground in drawable-nodpi so resource lookup is density-independent.
-          source=res/'mipmap-xxxhdpi'/'ic_launcher_foreground.png'
-          target=res/'drawable-nodpi'; target.mkdir(parents=True,exist_ok=True)
-          if source.exists():
-            import shutil
-            shutil.copy2(source,target/'ic_launcher_foreground.png')
+          tree=ET.parse(manifest); root=tree.getroot(); app=root.find('application')
+          if app is None: raise SystemExit('Application element not found')
+          app.set(f'{{{android}}}icon','@mipmap/ic_launcher')
+          app.set(f'{{{android}}}roundIcon','@mipmap/ic_launcher_round')
+          tree.write(manifest,encoding='utf-8',xml_declaration=True)
+          resources=Path('android/app/src/main/res')
+          source=resources/'mipmap-xxxhdpi'/'ic_launcher_foreground.png'
+          target=resources/'drawable-nodpi'; target.mkdir(parents=True,exist_ok=True)
+          if not source.exists(): raise SystemExit('TR launcher foreground icon is missing')
+          import shutil
+          shutil.copy2(source,target/'ic_launcher_foreground.png')
+          adaptive=resources/'mipmap-anydpi-v26'
           for name in ('ic_launcher.xml','ic_launcher_round.xml'):
-            p=res/'mipmap-anydpi-v26'/name
+            p=adaptive/name
             if p.exists():
               p.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>')
+          ET.parse(manifest)
+          print('Launcher icon attributes updated without duplicate manifest entries.')
           PY
       - name: Install Android SDK command-line tools
         uses: android-actions/setup-android@v4
