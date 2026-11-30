@@ -28,10 +28,10 @@ Both documents are drafts. Final support/contact details, privacy review, Play D
 - Gmail/Google sign-in, cloud sync and backup
 
 ## Remaining blockers / verification gates
-- Validation #782 and Android API 36 build #734 passed for commit `4280f8e24fb29971c7f5cc1c35ab6d524d2c45bc` (2026-11-30 UTC). API 36, debug APK package/signature checks, merged-permission audit, and `allowBackup=false` checks passed. Production APK/AAB steps were skipped because signing secrets are not configured.
-- Verified PR artifact #15414091103: ZIP SHA-256 `f98e89187504f066740a2ec8807262cb79ad3df08c68e831516e2e69d49427ba`; contained debug APK SHA-256 `74a79f13d58dd0077e09e6e6c8c09dab9fe56fb8b762ba38ccf0008481e688b9` (11,283,696 bytes). This is a CI artifact, not a production release.
+- PR #2 head `2b0cd2e9cd6bfe46cb5aabb804c6a9114395890d` (verified 1 December 2026): Validation run #810 **PASS**; Android Build #762 **PASS**. API 36 SDK setup, debug APK assembly, package/target SDK/manifest/permission audits, debug signature verification, `npm ci`, and high-severity dependency audit passed. Production APK/AAB signing and Firebase OAuth SHA-1 match steps were **SKIPPED** (release secrets not configured); publish job was skipped on the remediation PR.
+- Latest PR debug artifact #15428587343 was fresh-downloaded and verified: ZIP SHA-256 `60b050e2d02dbf1abc631f4875a0432aaf554c8944aad331e4abf02412dc2ac8` matches GitHub artifact metadata; ZIP integrity passes. APK SHA-256 `54a9e2a207f7e1683c86f8df5e195b0a55760d2f52fdca8a2e62d40c7dd94976` (11,283,701 bytes); `jarsigner` verification exit 0. Debug certificate SHA-1 `41:AF:45:0E:6A:12:4D:8D:6D:81:1E:0F:54:FE:F3:2B:54:AE:C0:3D`. Debug artifact only, not a production release.
 - Runtime dependency audit passed on Android build #734 (no high-severity runtime vulnerability reported).
-- A follow-up workflow-only security change isolates `contents: write` to the main-only publishing job and sets the build workflow to `contents: read`; CI for that workflow refactor has not yet been confirmed.
+- The Android build workflow keeps `contents: read` on the build job and limits publishing to the main-only job. Latest PR-head CI confirms the workflow refactor passes.
 - Production signing secrets are not confirmed. A signed release APK and AAB have not been verified.
 - Release certificate SHA-1 must be registered in Firebase/Google OAuth Console. The production workflow requires a FIREBASE_OAUTH_SHA1S secret populated from Firebase/Google OAuth Console and checks the release signer against it; the live Console still must be verified by the owner.
 - Firestore rules must be deployed to the live Firebase project and verified; no live deployment has been confirmed.
