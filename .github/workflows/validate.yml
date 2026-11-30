@@ -29,6 +29,8 @@ jobs:
         run: cp cloud.js /tmp/tr-accounts-cloud.mjs && node --check /tmp/tr-accounts-cloud.mjs
       - name: Validate Business Suite JavaScript
         run: node --check business-suite.js
+      - name: Test Business Suite encrypted-storage migration
+        run: node tests/business-suite-storage.test.cjs
       - name: Verify security and data-safety guardrails
         run: |
           python3 - <<'PY'
