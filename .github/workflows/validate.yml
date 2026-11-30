@@ -36,7 +36,12 @@ jobs:
           cloud = open('cloud.js', encoding='utf-8').read()
           rules = open('firestore.rules', encoding='utf-8').read()
           storage = open('storage.js', encoding='utf-8').read()
+          business = open('business-suite.js', encoding='utf-8').read()
           assert 'AES-GCM' in storage and 'device-data-key' in storage and 'crypto.subtle.generateKey' in storage, 'Automatic device encryption key and AES-GCM local encryption missing'
+          assert 'TR-BUSINESS-ENC-1' in business and 'TRStorage.encryptObject' in business and 'TRStorage.decryptObject' in business, 'Business Suite local records must use device encryption'
+          assert 'migrateLegacyBusinessStorage' in business and 'await persistBusinessSnapshot' in business, 'Legacy plaintext Business Suite storage migration must encrypt before replacing local data'
+          assert 'localStorage.setItem(KEY,raw)' not in business and 'localStorage.setItem(BACKUP_KEY,raw)' not in business, 'Business Suite must not write plaintext local records or backup copies'
+          assert 'window.TRBusinessReady=businessDataReady' in business and 'await window.TRBusinessReady' in cloud, 'Cloud sync/upload must wait for encrypted Business Suite storage initialization'
           assert 'TRSecureStorage' in storage and 'TRSecurePlugin' in open('.github/workflows/build-apk.yml', encoding='utf-8').read() and 'AndroidKeyStore' in open('.github/workflows/build-apk.yml', encoding='utf-8').read(), 'Native Android Keystore integration missing'
           assert 'chooseBackupFolder' in storage and 'autoBackup' in storage, 'Automatic encrypted backup folder support missing'
           assert '@capacitor/filesystem' in open('package.json', encoding='utf-8').read() and '.TRAccounts/Backup' in storage, 'Android Documents backup folder integration missing'
