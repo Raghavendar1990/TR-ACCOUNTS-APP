@@ -252,7 +252,7 @@ async function verifyEntrySet(ref,entries,beforeDocs={}){
  return verified;
 }
 async function syncData(){
- currentUser=await waitForAuthUser();if(!currentUser||syncing||!window.TRAccountsCloudData)return false;
+ currentUser=await waitForAuthUser();if(window.TRBusinessReady&&!(await window.TRBusinessReady)){status("Business Suite encrypted local storage is unavailable; cloud sync paused.");return false;}if(!currentUser||syncing||!window.TRAccountsCloudData)return false;
  syncing=true;status("Restoring and syncing…");
  try{
   const ref=await cloudOwnerRef(currentUser),snap=await getDoc(ref),local=window.TRAccountsCloudData();
@@ -267,7 +267,7 @@ async function syncData(){
  finally{syncing=false;}
 }
 async function guardedUpload(){
- currentUser=await waitForAuthUser();if(!currentUser||!window.TRAccountsCloudData){status("Gmail login session not detected. Tap Gmail Login again.");return false;}
+ currentUser=await waitForAuthUser();if(window.TRBusinessReady&&!(await window.TRBusinessReady)){status("Business Suite encrypted local storage is unavailable; cloud upload paused.");return false;}if(!currentUser||!window.TRAccountsCloudData){status("Gmail login session not detected. Tap Gmail Login again.");return false;}
  const local=window.TRAccountsCloudData(),localCount=SYNC_ARRAYS.reduce((n,k)=>n+(Array.isArray(local?.[k])?local[k].length:0),0);
  if(localCount===0)return syncData();
  if(syncing)return false;syncing=true;
