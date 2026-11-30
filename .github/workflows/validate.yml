@@ -10,17 +10,19 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Validate JavaScript syntax in index.html
+      - name: Validate all inline JavaScript in index.html
         run: |
           python3 - <<'PY'
           import re
           html=open('index.html', encoding='utf-8').read()
-          scripts=re.findall(r'<script(?:\s+type=["\']module["\'])?>(.*?)</script>', html, re.S)
-          if not scripts:
+          scripts=re.findall(r'<script\\b([^>]*)>(.*?)</script>', html, re.S)
+          inline=[body for attrs,body in scripts if 'src=' not in attrs]
+          if not inline:
             raise SystemExit('No inline script found')
-          open('/tmp/tr-accounts.mjs','w',encoding='utf-8').write(scripts[-1])
+          for i,body in enumerate(inline):
+            open(f'/tmp/tr-accounts-inline-{i}.mjs','w',encoding='utf-8').write(body)
           PY
-          node --check /tmp/tr-accounts.mjs
+          for f in /tmp/tr-accounts-inline-*.mjs; do node --check "$f"; done
       - name: Validate encrypted local storage JavaScript
         run: cp storage.js /tmp/tr-accounts-storage.js && node --check /tmp/tr-accounts-storage.js
       - name: Validate cloud module JavaScript syntax
@@ -82,7 +84,7 @@ jobs:
           assert 'android:allowBackup="false"' in build_workflow and 'android:dataExtractionRules' in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
           assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
-          assert 'Verify release signing certificate is registered in Firebase OAuth' in build_workflow and 'not registered in google-services.json' in build_workflow, 'Production OAuth certificate match gate missing'
+          assert 'Verify release SHA-1 is listed in google-services.json' in build_workflow and 'not registered in google-services.json' in build_workflow, 'Production OAuth local-config SHA-1 gate missing'
           assert 'TRAccountsDeleteAccount' in cloud and 'deleteAccountData' in html and 'deleteUser(user)' in cloud, 'In-app account deletion path missing'
           assert 'TRAccountsRequestDeviceApproval' in cloud and 'TRAccountsReviewDeviceRequests' in cloud and 'deviceApprovalBtn' in html, 'Second-device request and owner approval UI missing'
           assert 'approvedDevices' in rules and 'arrayUnion(data.requesterUid)' in cloud, 'Owner approval must grant approved-device UID access'
@@ -90,6 +92,12 @@ jobs:
           assert 'TR-PROFILE-LOCAL-1' in cloud and 'profileEncrypted' in cloud and 'profileEncrypted' in rules, 'Profile metadata must be encrypted locally and in Firestore'
           assert 'clearLocalData' in storage and 'secureDeleteKey' in build_workflow, 'Local data/key deletion support missing'
           assert 'npm audit --omit=dev --audit-level=high' in build_workflow, 'Runtime dependency audit missing'
+          assert 'steps.signing.outputs.configured == \'true\'' in build_workflow and 'secrets.ANDROID_KEYSTORE_BASE64 != \'\'' not in build_workflow, 'Production signing must use step outputs, not secrets in if expressions'
+          assert 'pull_request:' in build_workflow and 'security/play-readiness-remediation' in build_workflow, 'Android build workflow must validate remediation PR/branch'
+          assert 'jarsigner -verify -verbose -certs "$RELEASE_AAB"' in build_workflow and 'apk-release-build-' in build_workflow, 'Production AAB signature verification and release asset publication missing'
+          assert 'tr_accounts_login_pin_hash_v1' in html and '210000' in html and 'verify(p,localStorage.getItem(K))' in html, 'Login PIN must use salted PBKDF2 and legacy migration'
+          assert 'TR-PROFILE-LOCAL-1' in html and 'encryptObject' in html and 'profileKey,JSON.stringify({name:data.name' not in html, 'Registration/profile values must not be stored as plaintext'
+          assert 'backupFolderCleanup' in storage and 'cleanup warnings' in cloud, 'Account deletion must report incomplete local cleanup'
           assert 'modePinSkip' in html and 'Skip PIN & Switch' in html and 'switchPinSkip' in html, 'Optional Personal/Business Switching PIN Skip/Disable flow missing'
           assert 'profileGmailStatusCard' not in html and 'id="profileLogout"' not in html, 'Profile must show Gmail email once and keep a single visible Login/Logout button'
           assert 'verifyEntrySet' in cloud and 'Cloud: sync verified' in cloud and 'await syncData();' in cloud, 'Cloud Sync must perform full merge and read-back verification'
