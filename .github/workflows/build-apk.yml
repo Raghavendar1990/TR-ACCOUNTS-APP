@@ -297,6 +297,28 @@ jobs:
           cp "$RELEASE_APK" verified/release/TR-Accounts-v1.0-release.apk
           cp "$RELEASE_AAB" verified/release/TR-Accounts-v1.0-release.aab
           rm -f android/app/keystore/tr-accounts-release.jks
+      - name: Verify release signing certificate is registered in Firebase OAuth
+        if: ${{ env.RELEASE_SIGNING_CONFIGURED == 'true' }}
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs verified/release/TR-Accounts-v1.0-release.apk > verified/release/cert.txt
+          python3 - <<'PY'
+          import json,re
+          output=open('verified/release/cert.txt',encoding='utf-8').read()
+          match=re.search(r'SHA-1 digest: ([0-9A-Fa-f:]+)',output)
+          if not match:
+            raise SystemExit('Release certificate SHA-1 could not be read from apksigner output')
+          signer=match.group(1).replace(':','').lower()
+          cfg=json.load(open('google-services.json',encoding='utf-8'))
+          package='com.raghavendar.traccountsledger'
+          hashes=[]
+          for client in cfg.get('client',[]):
+            if client.get('client_info',{}).get('android_client_info',{}).get('package_name')==package:
+              hashes += [str(o.get('android_info',{}).get('certificate_hash','')).replace(':','').lower() for o in client.get('oauth_client',[]) if o.get('android_info')]
+          if signer not in hashes:
+            raise SystemExit(f'Release signing SHA-1 {signer} is not registered in google-services.json for {package}; update Firebase/Google OAuth certificate and rebuild.')
+          print('Firebase OAuth certificate SHA-1 matches the production release signer.')
+          PY
       - name: Upload signed production APK and AAB
         if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v6
