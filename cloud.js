@@ -1,7 +1,7 @@
 /* TR Accounts Cloud: Gmail sign-in, automatic sync, and conflict-safe uploads. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, reauthenticateWithPopup, reauthenticateWithCredential, deleteUser, setPersistence, browserLocalPersistence, signInWithCredential } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp, runTransaction, collection, getDocs, deleteDoc, writeBatch, deleteField } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp, runTransaction, collection, getDocs, deleteDoc, writeBatch, deleteField, arrayUnion, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const btn=document.getElementById("cloudSetup"),notice=document.getElementById("moduleNotice");document.getElementById("profileGmailLogin")?.addEventListener("click",()=>btn?.click());
@@ -13,6 +13,27 @@ async function waitForAuthUser(timeout=5000){if(auth?.currentUser)return auth.cu
 function status(msg){if(notice)notice.textContent=msg;if(btn)btn.textContent=currentUser?"Gmail Logout":"Gmail Login";const pb=document.getElementById("profileGmailLogin");if(pb)pb.textContent=currentUser?"🚪 Gmail Logout":"📧 Gmail Login";}
 function jsonData(d){return JSON.stringify(d||{});}
 window.TRAccountsLogout=async()=>{if(!auth)throw new Error("Authentication is not initialized.");if(auth.currentUser)await signOut(auth);currentUser=null;status("Logged out. Local account data is kept on this device.");return true;};
+window.TRAccountsRequestDeviceApproval=async ownerUid=>{
+ const user=auth?.currentUser;if(!user)throw new Error("Sign in with the requester Gmail first.");
+ ownerUid=String(ownerUid||"").trim();if(!ownerUid||ownerUid===user.uid)throw new Error("Enter the owner account UID (not your own UID).");
+ const requestRef=doc(db,"trAccountsUsers",ownerUid,"deviceRequests",user.uid);
+ await setDoc(requestRef,{requesterUid:user.uid,requesterEmail:user.email||"",status:"pending",requestedAt:serverTimestamp()},{merge:true});
+ status("Device approval request sent to the owner UID.");
+ return true;
+};
+window.TRAccountsReviewDeviceRequests=async()=>{
+ const user=auth?.currentUser;if(!user)throw new Error("Owner Gmail sign-in is required.");
+ const requestCol=collection(db,"trAccountsUsers",user.uid,"deviceRequests"),snap=await getDocs(requestCol);
+ let reviewed=0;
+ for(const item of snap.docs){const data=item.data();if(data.status!=="pending")continue;
+  const approve=confirm("Approve this device?\\nGmail: "+(data.requesterEmail||"(not provided)")+"\\nUID: "+data.requesterUid+"\\n\\nOK = approve, Cancel = reject.");
+  if(approve){await setDoc(doc(db,"trAccountsUsers",user.uid),{approvedDevices:arrayUnion(data.requesterUid)},{merge:true});await updateDoc(item.ref,{status:"approved",approvedAt:serverTimestamp()});}
+  else await updateDoc(item.ref,{status:"rejected",rejectedAt:serverTimestamp()});
+  reviewed++;
+ }
+ status(reviewed?("Reviewed "+reviewed+" device request(s)."):"No pending device requests.");
+ return reviewed;
+};
 window.TRAccountsDeleteAccount=async()=>{
  const user=auth?.currentUser;if(!user||!db)throw new Error("Sign in to the Google account that owns this TR Accounts data.");
  const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
@@ -163,6 +184,12 @@ else{
    catch(err){console.error("Google sign-in failed:",err);status("Google Login failed ("+(err.code||err.message||"unknown")+"). Please try again.");}
   });
   document.getElementById("cloudSyncNow")?.addEventListener("click",async()=>{currentUser=auth?.currentUser||currentUser;if(!currentUser){status("Gmail login session not detected. Tap Gmail Login again.");return;}if(syncing){status("Sync already running.");return;}await syncData();});
+  document.getElementById("deviceApprovalBtn")?.addEventListener("click",async()=>{
+   const user=auth?.currentUser;if(!user){status("Sign in with Gmail before device approval.");return;}
+   const ownerUid=prompt("Owner account UID (leave blank to review requests for your own account).\\nYour UID: "+user.uid);
+   if(ownerUid?.trim()){try{await window.TRAccountsRequestDeviceApproval(ownerUid);alert("Approval request sent. Ask the owner to open Device Approval and approve it.");}catch(e){alert("Request failed: "+e.message);}return;}
+   try{await window.TRAccountsReviewDeviceRequests();}catch(e){alert("Review failed: "+e.message);}
+  });
   document.getElementById("deleteAccountData")?.addEventListener("click",async()=>{
    const confirmed=confirm("PERMANENTLY DELETE your Google account from TR Accounts, all cloud ledger/backup/profile records, and local app data on this device? Downloaded/exported backups on other locations are not deleted. This cannot be undone.");
    if(!confirmed)return;
