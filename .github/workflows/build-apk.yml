@@ -234,11 +234,10 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          FIREBASE_OAUTH_SHA1S: ${{ secrets.FIREBASE_OAUTH_SHA1S }}
         run: |
           echo "configured=false" >> "$GITHUB_OUTPUT"
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ] || [ -z "$FIREBASE_OAUTH_SHA1S" ]; then
-            echo "Stable signing secrets or Firebase Console OAuth SHA-1 list missing; production APK/AAB will be skipped. Debug APK remains debug-signed."
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Stable Android signing secrets missing; production APK/AAB will be skipped. Debug APK remains debug-signed."
             exit 0
           fi
           echo "configured=true" >> "$GITHUB_OUTPUT"
@@ -270,8 +269,7 @@ jobs:
           if "ANDROID_KEYSTORE_PATH" not in s:
               s = s.replace("android {", "android {" + block, 1)
               p.write_text(s)
-          PY
-      - name: Set Android app version
+          PY      - name: Set Android app version
         run: sed -i -E 's/versionCode [0-9]+/versionCode 28/; s/versionName "[^"]+"/versionName "1.0"/' android/app/build.gradle
       - name: Configure Maven mirrors and dependency fallback
         run: |
@@ -302,7 +300,8 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: cd android && ./gradlew --init-script ../gradle-mirror.init.gradle --refresh-dependencies assembleDebug
-      - name: Build signed production APK and AAB (when release secrets are configured)
+      - name: Build signed production APK and AAB (when release signing is configured)
+        id: production
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -327,11 +326,11 @@ jobs:
           cp "$RELEASE_APK" verified/release/TR-Accounts-v1.0-release.apk
           cp "$RELEASE_AAB" verified/release/TR-Accounts-v1.0-release.aab
           jarsigner -verify -verbose -certs "$RELEASE_AAB"
+          echo "built=true" >> "$GITHUB_OUTPUT"
           rm -f android/app/keystore/tr-accounts-release.jks
-      - name: Verify release signer, package, target SDK, permissions, and Firebase OAuth SHA-1
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
-        env:
-          FIREBASE_OAUTH_SHA1S: ${{ secrets.FIREBASE_OAUTH_SHA1S }}
+      - name: Verify production signer, package, target SDK, and permissions
+        id: release_verify
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' && steps.production.outputs.built == 'true' }}
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
@@ -340,30 +339,57 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:"
           "$AAPT" dump badging "$APK" | grep -q "package: name='com.raghavendar.traccountsledger'"
           "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:debuggable (0x0101000f)=false"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:allowBackup (0x01010280)=false"
           "$AAPT" dump permissions "$APK" | tee verified/release/permissions.txt
-          if grep -E 'android.permission.(SEND_SMS|RECEIVE_SMS|READ_SMS|WRITE_SMS|READ_PHONE_STATE|READ_PHONE_NUMBERS|CALL_PHONE|READ_CALL_LOG|WRITE_CALL_LOG|READ_CONTACTS|WRITE_CONTACTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|CAMERA|RECORD_AUDIO|MANAGE_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO)' verified/release/permissions.txt; then
-            echo "Unexpected sensitive permission in production APK."
+          if grep -E 'android.permission.(SEND_SMS|RECEIVE_SMS|READ_SMS|WRITE_SMS|READ_PHONE_STATE|READ_PHONE_NUMBERS|CALL_PHONE|READ_CALL_LOG|WRITE_CALL_LOG|READ_CONTACTS|WRITE_CONTACTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|CAMERA|RECORD_AUDIO|MANAGE_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|READ_GSERVICES|USE_FINGERPRINT)' verified/release/permissions.txt; then
+            echo "Unexpected sensitive or unused permission in production APK."
             exit 1
           fi
           python3 - <<'PY'
-          import json,re,os
+          import re,os
           output=open('verified/release/cert.txt',encoding='utf-8').read()
           match=re.search(r'SHA-1 digest: ([0-9A-Fa-f:]+)',output)
           if not match: raise SystemExit('Production signer SHA-1 unavailable from apksigner')
           signer=match.group(1).replace(':','').lower()
+          print('Production signer SHA-1 (copy to Firebase Console and the FIREBASE_OAUTH_SHA1S secret): '+signer)
+          with open('verified/release/cert.txt','a',encoding='utf-8') as f:
+            f.write('Production signer SHA-1: '+signer+'\\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as f:
+            f.write('sha1='+signer+'\\n')
+          PY
+      - name: Verify production signer matches Firebase OAuth SHA-1
+        id: oauth
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.release_verify.outputs.sha1 != '' }}
+        env:
+          FIREBASE_OAUTH_SHA1S: ${{ secrets.FIREBASE_OAUTH_SHA1S }}
+        run: |
+          echo "matched=false" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json,re,os
+          with open('verified/release/cert.txt',encoding='utf-8') as f:
+            m=re.search(r'Production signer SHA-1: ([0-9a-f]+)',f.read())
+          if not m: raise SystemExit('Release signer SHA-1 missing')
+          signer=m.group(1).lower()
           configured={x.replace(':','').lower() for x in re.split(r'[ ,\\s]+',os.environ.get('FIREBASE_OAUTH_SHA1S','').strip()) if x}
-          if not configured: raise SystemExit('FIREBASE_OAUTH_SHA1S secret is required; add the SHA-1 from Firebase/Google OAuth Console')
+          if not configured: raise SystemExit('FIREBASE_OAUTH_SHA1S secret is missing. Production build is signed but not publishable until Firebase OAuth SHA-1 is configured.')
           cap=json.load(open('capacitor.config.json',encoding='utf-8'))
           package=cap.get('appId','')
           cfg=json.load(open('google-services.json',encoding='utf-8'))
           packages=[c.get('client_info',{}).get('android_client_info',{}).get('package_name') for c in cfg.get('client',[])]
           if package not in packages: raise SystemExit(f'google-services.json package mismatch: expected {package}')
-          if signer not in configured: raise SystemExit(f'Production signer SHA-1 {signer} does not match Firebase Console OAuth SHA-1 secret list')
-          print('Production APK signer matches the configured Firebase Console OAuth SHA-1 list and package.')
+          if signer not in configured: raise SystemExit(f'Production signer SHA-1 {signer} does not match Firebase OAuth SHA-1 secret list')
+          print('Production signer SHA-1 matches the configured Firebase OAuth SHA-1 list and package.')
           PY
-      - name: Upload signed production APK and AAB
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
+          echo "matched=true" >> "$GITHUB_OUTPUT"
+      - name: Upload production verification artifact (not a public release)
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' && steps.production.outputs.built == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: TR-Accounts-v1.0-Production-Verification
+          path: verified/release/
+      - name: Upload signed production APK and AAB for verified release
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.oauth.outputs.matched == 'true' }}
         uses: actions/upload-artifact@v6
         with:
           name: TR-Accounts-v1.0-Production
@@ -403,7 +429,7 @@ jobs:
           draft: false
           prerelease: true
       - name: Publish signed production APK and AAB release assets
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.oauth.outputs.matched == 'true' }}
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: apk-release-build-${{ github.run_number }}
