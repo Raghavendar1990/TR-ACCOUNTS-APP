@@ -28,6 +28,19 @@ jobs:
       - name: Configure Firebase Android and sync Capacitor
         run: |
           npx cap add android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('android/build.gradle')
+          s=p.read_text()
+          s2=re.sub(r"com\\.android\\.tools\\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.10.1", s)
+          if s2==s:
+              raise SystemExit("Could not safely identify generated Android Gradle Plugin version")
+          p.write_text(s2)
+          if "com.android.tools.build:gradle:8.10.1" not in p.read_text():
+              raise SystemExit("AGP 8.10.1 pin verification failed")
+          print("Pinned Android Gradle Plugin 8.10.1 for API 36 support.")
+          PY
           cp google-services.json android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
@@ -277,20 +290,20 @@ jobs:
           cat > gradle-mirror.init.gradle <<'GRADLE'
           allprojects {
               repositories {
-                  maven { url 'https://maven.aliyun.com/repository/central' }
-                  maven { url 'https://maven.aliyun.com/repository/google' }
-                  maven { url 'https://repo.maven.apache.org/maven2' }
                   maven { url 'https://dl.google.com/dl/android/maven2' }
+                  maven { url 'https://repo.maven.apache.org/maven2' }
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
               }
           }
           settingsEvaluated { settings ->
               settings.pluginManagement.repositories {
-                  maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-                  maven { url 'https://maven.aliyun.com/repository/google' }
-                  maven { url 'https://maven.aliyun.com/repository/central' }
                   gradlePluginPortal()
                   google()
                   mavenCentral()
+                  maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
               }
           }
           GRADLE
