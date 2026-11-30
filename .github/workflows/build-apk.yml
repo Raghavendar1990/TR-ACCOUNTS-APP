@@ -24,8 +24,8 @@ jobs:
           java-version: 21
       - run: mkdir -p web && cp index.html storage.js manifest.webmanifest sw.js cloud.js business-suite.js firebase-config.js privacy-policy.html 'trlogo-1024(1).png' web/ && cp -r icons web/icons
       - run: npm ci --no-audit --no-fund
-      - name: Audit runtime dependencies for high severity vulnerabilities
-        run: npm audit --omit=dev --audit-level=high
+      - name: Audit all dependencies for high severity vulnerabilities
+        run: npm audit --audit-level=high
       - run: npx esbuild cloud.js --bundle --format=esm --outfile=web/cloud.js
       - name: Configure Firebase Android and sync Capacitor
         run: |
