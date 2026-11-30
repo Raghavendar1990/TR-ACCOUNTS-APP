@@ -72,21 +72,27 @@ window.TRAccountsCheckDeviceApproval=async ownerUid=>{
  localStorage.setItem(PENDING_OWNER_KEY,ownerUid);status("Device approval is pending.");return "pending";
 };
 window.TRAccountsDisconnectApprovedOwner=async()=>{
- const user=auth?.currentUser,ownerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||"").trim();
+ const user=auth?.currentUser,ownerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||localStorage.getItem(PENDING_OWNER_KEY)||"").trim(),warnings=[];
  if(user&&ownerUid&&ownerUid!==user.uid){
   try{const ref=doc(db,"trAccountsUsers",ownerUid),snap=await getDoc(ref),approved=snap.exists()?snap.data().approvedDevices||[]:[];if(approved.includes(user.uid))await updateDoc(ref,{approvedDevices:approved.filter(uid=>uid!==user.uid)});}
-  catch(e){console.warn("Self-revocation failed; owner may need to revoke manually",e);status("Owner-cloud link cleared locally. Owner must revoke this UID if server-side self-revocation failed.");}
+  catch(e){warnings.push("Server-side device revocation failed: "+(e.message||e));}
+  try{await deleteDoc(doc(db,"trAccountsUsers",ownerUid,"deviceRequests",user.uid));}
+  catch(e){warnings.push("Owner device-request record could not be removed: "+(e.message||e));}
  }
  localStorage.removeItem(APPROVED_OWNER_KEY);localStorage.removeItem(PENDING_OWNER_KEY);
- status("Disconnected from the owner cloud. Local records remain on this device.");return true;
+ status(warnings.length?"Disconnected locally; owner-side cleanup needs attention.":"Disconnected from the owner cloud. Local records remain on this device.");
+ return {success:!warnings.length,warnings};
 };
 window.TRAccountsRevokeApprovedDevice=async requesterUid=>{
  const user=auth?.currentUser;if(!user)throw new Error("Owner Gmail sign-in is required.");
  requesterUid=String(requesterUid||"").trim();if(!requesterUid||requesterUid===user.uid)throw new Error("Enter a different approved device UID.");
  const ref=doc(db,"trAccountsUsers",user.uid),snap=await getDoc(ref),approved=snap.exists()?snap.data().approvedDevices||[]:[];
  if(!approved.includes(requesterUid))throw new Error("That UID is not on the approved-device list.");
- await updateDoc(ref,{approvedDevices:approved.filter(uid=>uid!==requesterUid)});
- status("Device access revoked. The other device will be denied on its next cloud sync.");return true;
+ const requestRef=doc(db,"trAccountsUsers",user.uid,"deviceRequests",requesterUid),requestSnap=await getDoc(requestRef),batch=writeBatch(db);
+ batch.update(ref,{approvedDevices:approved.filter(uid=>uid!==requesterUid)});
+ if(requestSnap.exists())batch.update(requestRef,{status:"rejected",rejectedAt:serverTimestamp()});
+ await batch.commit();
+ status("Device access revoked. The request is marked rejected so the device can request again.");return true;
 };
 window.TRAccountsReviewDeviceRequests=async()=>{
  const user=auth?.currentUser;if(!user)throw new Error("Owner Gmail sign-in is required.");
@@ -119,8 +125,11 @@ window.TRAccountsDeleteAccount=async()=>{
   reauthenticated=true;
  }catch(e){warnings.push("Google re-authentication failed; cloud deletion was not attempted: "+(e.message||e));}
  if(reauthenticated){
-  const uid=user.uid,approvedOwnerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||"").trim(),subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
-  if(approvedOwnerUid&&approvedOwnerUid!==uid){try{const ownerRef=doc(db,"trAccountsUsers",approvedOwnerUid),ownerSnap=await getDoc(ownerRef),approved=ownerSnap.exists()?ownerSnap.data().approvedDevices||[]:[];if(approved.includes(uid))await updateDoc(ownerRef,{approvedDevices:approved.filter(deviceUid=>deviceUid!==uid)});}catch(e){warnings.push("Approved-owner UID could not be self-revoked before account deletion: "+(e.message||e));}}
+  const uid=user.uid,approvedOwnerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||"").trim(),pendingOwnerUid=String(localStorage.getItem(PENDING_OWNER_KEY)||"").trim(),linkedOwnerUid=approvedOwnerUid||pendingOwnerUid,subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
+  if(linkedOwnerUid&&linkedOwnerUid!==uid){
+   if(approvedOwnerUid){try{const ownerRef=doc(db,"trAccountsUsers",linkedOwnerUid),ownerSnap=await getDoc(ownerRef),approved=ownerSnap.exists()?ownerSnap.data().approvedDevices||[]:[];if(approved.includes(uid))await updateDoc(ownerRef,{approvedDevices:approved.filter(deviceUid=>deviceUid!==uid)});}catch(e){warnings.push("Approved-owner UID could not be self-revoked before account deletion: "+(e.message||e));}}
+   try{await deleteDoc(doc(db,"trAccountsUsers",linkedOwnerUid,"deviceRequests",uid));}catch(e){warnings.push("Owner device-request record could not be removed during account deletion: "+(e.message||e));}
+  }
   let cleanupComplete=true;
   for(const name of subcollections){
    try{
@@ -204,7 +213,29 @@ async function getEntryDocs(ref){const q=await getDocs(collection(ref,SYNC_COL))
 async function writeEntrySet(ref,data){const entries=entryMap(data),remote=await getEntryDocs(ref),key=await cloudDataKey(ref);for(const [entryId,val] of Object.entries(entries)){const old=remote[entryId];if(!old||!old.encrypted||jsonData(old.item)!==jsonData(val.item)||old.deleted){const encrypted=await encryptCloudItem(key,val.item);await setDoc(doc(ref,SYNC_COL,entryId),{kind:val.kind,...encrypted,deleted:false,updatedAt:serverTimestamp()});}}for(const [entryId,old] of Object.entries(remote)){if(!entries[entryId]&&!old.deleted)await setDoc(doc(ref,SYNC_COL,entryId),{kind:old.kind,deleted:true,updatedAt:serverTimestamp()});}return entries;}
 function rebuildFromDocs(docs){const data={people:[],transactions:[],recycleBin:[],businesses:[],businessTransactions:[],partners:[],partnerRecords:[],customers:[],suppliers:[],inventory:[],sales:[],purchases:[],expenses:[],employees:[],cashAccounts:[],cashTransactions:[],payments:[],payroll:[],businessSuiteSettings:{},language:"en",theme:"dark"};for(const docData of Object.values(docs)){if(!docData||docData.deleted||!docData.item)continue;if(docData.kind==="settings"){if(docData.item.language)data.language=docData.item.language;if(docData.item.theme)data.theme=docData.item.theme;for(const k of ["businessSuiteSettings","settingsByBusiness","cashAccountsByBusiness"])if(docData.item[k])data[k]=docData.item[k];}else if(SYNC_ARRAYS.includes(docData.kind))data[docData.kind].push(docData.item);}return data;}
 function mergeDatasets(local,remote,remoteDocs={}){const out={...remote};const tombstones=new Set(Object.entries(remoteDocs).filter(([,d])=>d?.deleted).map(([key])=>key));for(const kind of SYNC_ARRAYS){const map=new Map();for(const item of (remote[kind]||[]))map.set(stableKey(kind,item),item);for(const item of (local[kind]||[])){const fullKey=kind+"__"+stableKey(kind,item);if(tombstones.has(fullKey))continue;const key=stableKey(kind,item),existing=map.get(key);if(!existing){map.set(key,item);continue;}if(jsonData(existing)===jsonData(item))continue;const conflictId="sync-conflict-"+kind+"-"+key;const copy={...item,id:conflictId,syncConflict:true,syncConflictOf:existing.id??key};map.set(conflictId,copy);}out[kind]=Array.from(map.values());}out.language=local.language||remote.language||"en";out.theme=local.theme||remote.theme||"dark";for(const k of ["businessSuiteSettings","settingsByBusiness","cashAccountsByBusiness"]){out[k]={...(remote[k]||{}),...(local[k]||{})};}return out;}
-async function migrateLegacy(ref,legacy){if(!legacy||!SYNC_ARRAYS.some(k=>Array.isArray(legacy[k])))return;const existing=await getEntryDocs(ref);if(Object.keys(existing).length)return;await writeEntrySet(ref,legacy);}
+async function migrateLegacy(ref,legacy){
+ if(!legacy||!SYNC_ARRAYS.some(k=>Array.isArray(legacy[k])))return;
+ // Only the owner can remove the old root-level plaintext record. Approved devices
+ // may sync encrypted entries but must not migrate/delete the legacy root document.
+ if(!currentUser||currentUser.uid!==ref.id){status("Legacy cloud data needs migration from the owner Gmail before plaintext root cleanup can be verified.");return;}
+ const entries=entryMap(legacy),existing=await getEntryDocs(ref),key=await cloudDataKey(ref),created=[];
+ // Preserve current cloud entries and tombstones; add only missing legacy records.
+ for(const [entryId,val] of Object.entries(entries)){
+  if(existing[entryId])continue;
+  const encrypted=await encryptCloudItem(key,val.item);
+  await setDoc(doc(ref,SYNC_COL,entryId),{kind:val.kind,...encrypted,deleted:false,updatedAt:serverTimestamp()});
+  created.push(entryId);
+ }
+ const verified=await getEntryDocs(ref);
+ for(const entryId of created){const record=verified[entryId],expected=entries[entryId];if(!record||record.deleted||jsonData(record.item)!==jsonData(expected.item))throw new Error("Legacy migration verification failed for "+entryId);}
+ const parent=await getDoc(ref);
+ if(parent.exists()&&Object.prototype.hasOwnProperty.call(parent.data(),"data")){
+  await setDoc(ref,{data:deleteField(),updatedAt:serverTimestamp()},{merge:true});
+  const check=await getDoc(ref);
+  if(check.exists()&&Object.prototype.hasOwnProperty.call(check.data(),"data"))throw new Error("Legacy plaintext root data removal could not be verified.");
+  status("Legacy cloud data migrated to encrypted entries and plaintext root field removed.");
+ }
+}
 async function verifyEntrySet(ref,entries,beforeDocs={}){
  const actual=await getEntryDocs(ref);let verified=0;
  for(const [entryId,val] of Object.entries(entries)){
