@@ -82,6 +82,7 @@ jobs:
           assert 'android:allowBackup="false"' in build_workflow and 'android:dataExtractionRules' in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
           assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
+          assert 'Verify release signing certificate is registered in Firebase OAuth' in build_workflow and 'not registered in google-services.json' in build_workflow, 'Production OAuth certificate match gate missing'
           assert 'TRAccountsDeleteAccount' in cloud and 'deleteAccountData' in html and 'deleteUser(user)' in cloud, 'In-app account deletion path missing'
           assert 'TRAccountsRequestDeviceApproval' in cloud and 'TRAccountsReviewDeviceRequests' in cloud and 'deviceApprovalBtn' in html, 'Second-device request and owner approval UI missing'
           assert 'approvedDevices' in rules and 'arrayUnion(data.requesterUid)' in cloud, 'Owner approval must grant approved-device UID access'
