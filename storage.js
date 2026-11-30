@@ -29,6 +29,16 @@
   async function saveProof(id,file){validateProof(id,file);const native=window.Capacitor?.Plugins?.TRSecureStorage;let iv,ciphertext;if(native?.secureEncrypt){const raw=new Uint8Array(await file.arrayBuffer());let binary="";for(const v of raw)binary+=String.fromCharCode(v);const result=await native.secureEncrypt({data:btoa(binary),isBase64:true});iv=result.iv;ciphertext=result.ciphertext;}else{const key=await getKey(),ivBytes=crypto.getRandomValues(new Uint8Array(12)),raw=new Uint8Array(await file.arrayBuffer()),cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv:ivBytes},key,raw);iv=b64(ivBytes);ciphertext=b64(new Uint8Array(cipher));}const db=await fileDb();return new Promise((resolve,reject)=>{const tx=db.transaction(FILE_STORE,"readwrite");tx.objectStore(FILE_STORE).put({id,name:String(file.name||id),type:file.type||"application/octet-stream",encrypted:true,nativeKeystore:!!native?.secureEncrypt,iv,ciphertext,size:file.size,createdAt:new Date().toISOString()});tx.oncomplete=()=>{db.close();resolve(true);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};});}
   async function getProof(id){if(!id)return null;const db=await fileDb(),item=await new Promise((resolve,reject)=>{const tx=db.transaction(FILE_STORE,"readonly"),r=tx.objectStore(FILE_STORE).get(id);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);});db.close();if(!item)return null;if(!item.encrypted)return item;const native=window.Capacitor?.Plugins?.TRSecureStorage;let plain;if(item.nativeKeystore){if(!native?.secureDecrypt)throw new Error("Android Keystore plugin unavailable.");const result=await native.secureDecrypt({iv:item.iv,ciphertext:item.ciphertext,isBase64:true});const binary=atob(result.data);plain=Uint8Array.from(binary,c=>c.charCodeAt(0));}else{const key=await getKey();plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(item.iv)},key,unb64(item.ciphertext));}const blob=new Blob([plain],{type:item.type});return {...item,blob};}
   async function deleteProof(id){if(!id)return false;const db=await fileDb();return new Promise((resolve,reject)=>{const tx=db.transaction(FILE_STORE,"readwrite");tx.objectStore(FILE_STORE).delete(id);tx.oncomplete=()=>{db.close();resolve(true);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};});}
-  window.TRStorage={load,save,encryptObject,decryptObject,chooseBackupFolder,autoBackup,listBackups,readBackupFile,backupConfigured,unlockAfterRestore:()=>{storageLocked=false;return true;}};
+  async function clearLocalData(){
+    const native=window.Capacitor?.Plugins?.TRSecureStorage;
+    if(native?.secureDeleteKey){try{await native.secureDeleteKey();}catch(e){console.warn("Native key deletion failed",e);}}
+    const appKeys=[];
+    for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&(/^tr_accounts_/i.test(k)||/^TRAccounts/i.test(k)||/^trAccounts/i.test(k)))appKeys.push(k);}
+    appKeys.forEach(k=>localStorage.removeItem(k));
+    cachedKeyPromise=null;storageLocked=false;lastDataForBackup=null;
+    for(const name of [KEY_DB,FILE_DB])await new Promise(resolve=>{const req=indexedDB.deleteDatabase(name);req.onsuccess=req.onerror=req.onblocked=()=>resolve();});
+    return true;
+  }
+  window.TRStorage={load,save,encryptObject,decryptObject,chooseBackupFolder,autoBackup,listBackups,readBackupFile,backupConfigured,clearLocalData,unlockAfterRestore:()=>{storageLocked=false;return true;}};
   window.TRFiles={saveProof,getProof,deleteProof,maxProofBytes:MAX_PROOF_BYTES};
 })();
