@@ -87,7 +87,7 @@ jobs:
           assert "request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt" in rules, 'Firestore parent create must not allow plaintext profile fields'
           privacy = open('privacy-policy.html', encoding='utf-8').read()
           assert 'Draft for review' in privacy and 'not final' in privacy and 'account/data deletion' in privacy, 'Privacy notice must remain a truthful draft and describe deletion'
-          assert 'android:allowBackup="false"' in build_workflow and 'android:dataExtractionRules' in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
+          assert "app.set(f'{{{android}}}allowBackup','false')" in build_workflow and "app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')" in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
           assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
           assert 'Verify release signer, package, target SDK, permissions, and Firebase OAuth SHA-1' in build_workflow and 'FIREBASE_OAUTH_SHA1S' in build_workflow, 'Production Firebase Console SHA-1 gate missing'
