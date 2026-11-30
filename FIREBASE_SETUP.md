@@ -1,31 +1,42 @@
 # Firebase / Google Cloud setup for TR Accounts
 
-## 1. Firebase project and Google sign-in
-1. Open https://console.firebase.google.com/ and sign in with the Gmail that will own TR Accounts cloud data.
-2. Create or select the TR Accounts Firebase project.
-3. Add a Web app and copy the Firebase config into `firebase-config.js`.
-4. Firebase Authentication → Sign-in method: enable Google and save the support email.
-5. Authentication → Settings → Authorized domains: add the hosted app domain if needed.
-6. Phone authentication is not used. Do not enable or configure Firebase Phone Auth for TR Accounts.
+## 1. Firebase and Google sign-in
+1. Open Firebase Console using the account that will own TR Accounts cloud data.
+2. Select the TR Accounts Firebase project.
+3. Enable Google sign-in and add the hosted app domain to authorized domains if needed.
+4. Register the Android package and both debug/release SHA-1 signing certificates in Firebase/Google OAuth Console.
+5. Do not enable Firebase Phone Auth; SMS, self-SMS, SIM selection, and OTP are not used by the app.
 
-## 2. Firestore
-1. Create Firestore Database in production mode.
-2. Choose a region close to you.
-3. Publish the rules from repository file `firestore.rules`.
+## 2. Firestore rules and live deployment
+1. Create Firestore in production mode and choose a suitable region.
+2. Review and publish firestore.rules.
+3. Verify live rules in Firebase Console or with authenticated Firebase CLI tooling. Repository static validation does not prove deployment.
+4. Deployment credentials/tools are not available in this automation run, so no live deployment is claimed.
 
-## 3. Cloud sync and encryption
-- Cloud Sync requires Gmail sign-in. Same Gmail uses the owner UID; access from a different Gmail/device requires the owner's device approval flow.
-- No SMS, self-SMS, SIM selection, or OTP verification is used by the app.
-- TR Accounts encrypts each cloud sync entry using AES-GCM-256 before Firestore writes. A separate `keyRecovery/dataKey` record holds the automatically generated cloud key, access-controlled by owner/approved-device Firestore rules. This is **cloud key escrow, not end-to-end encryption**: a Firebase project administrator could access the escrowed key and encrypted data. Gmail authentication can recover the cloud key on a new device. Publish the updated `firestore.rules` file before testing encrypted sync.
-- Profile/registration metadata (name, phone, DOB, gender) is currently stored in localStorage without encryption. This is a known security gap; avoid using sensitive profile data until it is fixed.
+## 3. Encryption and profile migration
+- Local ledger and proof data use AES-GCM. Android native builds use Android Keystore; web builds use WebCrypto/IndexedDB.
+- Profile metadata is stored in encrypted local and cloud envelopes in the remediation branch. Legacy plaintext profile/registration records are migrated on read; test migration on a real device before relying on it.
+- App PIN and recovery hashes use salted PBKDF2-SHA256 (210,000 iterations) with legacy SHA-256 migration.
+- Cloud sync/backup data use AES-GCM. A keyRecovery/dataKey record is Firebase-controlled key escrow, not end-to-end encryption. Firebase project administrators may access the escrowed key and data.
 
-## 4. Automatic encrypted backups
-- In Settings, tap **Backup Folder**. Android APK creates `Documents/.TRAccounts/Backup`; browser builds use the folder picker when supported.
-- The app writes/updates a dated encrypted backup automatically when data changes. With Gmail login, backup files use the cloud-recoverable key escrow encryption format; without Gmail, local-key encryption is used and that file is only restorable on the same device.
-- Manual Backup downloads an encrypted file. Restore from file supports cloud-key encrypted backups after logging into the owning Gmail, and local-key backups only on the original device. Legacy password-encrypted and older unencrypted backups remain supported.
+## 4. Backup and restore
+- Android app-managed backups are stored under Documents/.TRAccounts/Backup.
+- Browser backups use a user-selected folder where supported.
+- Gmail-authenticated encrypted backups can be restored on a new device after live rules are published and key recovery is verified. Local-key backups require the original device key.
+- Exported files outside the app-managed folder remain user-managed and are not removed by account deletion.
 
-## 5. Testing
-- Publish Firestore rules after changes.
-- Test with a new empty account and dummy entries first.
-- Verify Gmail login, sync, restore, conflict merge, and owner approval on two devices.
-- Do not use the prototype as the only copy of real financial records until these tests pass.
+## 5. Account deletion
+- In-app deletion re-authenticates with Google, removes Firestore user subcollections and Firebase Authentication account, clears local app data/keys, and attempts backup-folder cleanup.
+- Verify all deletion paths, backup-folder permission behavior, Firebase Auth deletion, and cleanup warnings on real devices.
+
+## 6. Production signing and OAuth certificate
+- Configure all four GitHub Actions secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD.
+- The Android build workflow separates debug and release signing and conditionally builds a production APK and AAB only when all secrets exist.
+- The workflow compares the release signing SHA-1 with the local google-services.json Android OAuth certificate hash. This local-file check does not confirm Firebase Console registration; verify the certificate in Firebase/Google OAuth Console separately.
+- Keep debug APKs as prerelease/test artifacts only. Do not distribute them as production releases.
+
+## 7. Testing and privacy
+- Test Gmail sign-in, sync, conflict handling, backup/restore, device approval, and deletion with test accounts on at least two real Android devices.
+- Verify Android target API 36, final merged permissions, package ID, release signature, Firebase OAuth SHA-1, APK/AAB build, and installation.
+- Finalize and publish the Privacy Notice with a support contact. Review and submit the Play Console Data Safety declaration based on the production app and Firebase configuration.
+- These live/device/Play Console tests have not yet been completed.
