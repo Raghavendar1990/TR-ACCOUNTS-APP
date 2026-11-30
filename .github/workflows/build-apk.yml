@@ -278,6 +278,7 @@ jobs:
                   }
                   debug {
                       signingConfig signingConfigs.debug
+                      debuggable false
                   }
               }
           """
@@ -455,8 +456,10 @@ jobs:
             echo "Unexpected sensitive permission in APK manifest; review and remove or justify before publishing."
             exit 1
           fi
+          "$AAPT" dump badging "$APK" | grep -q "package: name='com.raghavendar.traccountsledger'"
           "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | tee verified/manifest-tree.txt
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:debuggable (0x0101000f)=false"
           MANIFEST_TREE="$(cat verified/manifest-tree.txt)" python3 - <<'PY'
           import os,re
           tree=os.environ["MANIFEST_TREE"]
