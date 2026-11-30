@@ -50,3 +50,7 @@ See [FIREBASE_SETUP.md](FIREBASE_SETUP.md). Enable Google sign-in, register debu
 
 ## Validation
 GitHub Actions validation checks JavaScript syntax and static guardrails. Static checks do not replace build, live Firebase, privacy review, or device tests.
+
+
+- Firestore rules are in `firestore.rules`. They require an authenticated owner or approved-device UID and allow only encrypted profile/ledger/backup data.
+- `firebase.json` and `.firebaserc` now identify the Firestore rules file and configured Firebase project for a future authenticated deployment. Live rules deployment is not verified in this automation.
