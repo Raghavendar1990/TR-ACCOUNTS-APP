@@ -7,7 +7,7 @@ Mobile-first person-wise and business accounting app. This repository is an acti
 - Cloud sync entries are AES-GCM encrypted before Firestore writes; key recovery uses Gmail-authenticated Firebase key escrow (not end-to-end encryption).
 - Automatic dated encrypted backups in `Documents/.TRAccounts/Backup` on Android; browser builds use a folder picker when available. These user backups have no app-imposed expiry or 30-day cleanup.
 - Gmail-authenticated encrypted backups can be restored on a new device after publishing the updated Firestore rules. Local-only encrypted backups require the original device key.
-- Profile metadata is being migrated to encrypted local and cloud envelopes in the remediation branch; migration, cross-device recovery, and device tests remain pending. The separate app login PIN hash uses unsalted SHA-256 and needs a stronger password/PIN-hashing design before production.
+- Profile metadata uses encrypted local and cloud envelopes in the remediation branch; legacy plaintext profile records migrate when read. PIN and recovery hashes use salted PBKDF2-SHA256 (210,000 iterations) with legacy SHA-256 migration. These migrations and cross-device/device tests remain pending.
 
 ## Features
 - Dashboard totals, person-wise ledgers, transaction add/edit, history filters, recycle-bin restore/delete
