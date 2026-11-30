@@ -101,26 +101,41 @@ window.TRAccountsReviewDeviceRequests=async()=>{
  return {reviewed,approvedDevices:approved};
 };
 window.TRAccountsDeleteAccount=async()=>{
- const user=auth?.currentUser;if(!user||!db)throw new Error("Sign in to the Google account that owns this TR Accounts data.");
+ const user=auth?.currentUser;if(!user||!db)return {cloudDeleted:false,authDeleted:false,warnings:["Sign in to the Google account that owns this TR Accounts data."]};
+ const warnings=[];let reauthenticated=false,cloudDeleted=false,authDeleted=false;
  const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
- if(isNativeApp()){
-  const {FirebaseAuthentication}=await import("@capacitor-firebase/authentication");
-  const result=await FirebaseAuthentication.signInWithGoogle({skipNativeAuth:false});
-  const token=result?.credential?.idToken;if(!token)throw new Error("Google re-authentication token unavailable.");
-  await reauthenticateWithCredential(user,GoogleAuthProvider.credential(token));
- }else await reauthenticateWithPopup(user,provider);
- const uid=user.uid;
- const subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
- for(const name of subcollections){
-  const snap=await getDocs(collection(db,"trAccountsUsers",uid,name));
-  for(let i=0;i<snap.docs.length;i+=400){
-   const batch=writeBatch(db);snap.docs.slice(i,i+400).forEach(d=>batch.delete(d.ref));await batch.commit();
+ try{
+  if(isNativeApp()){
+   const {FirebaseAuthentication}=await import("@capacitor-firebase/authentication");
+   const result=await FirebaseAuthentication.signInWithGoogle({skipNativeAuth:false});
+   const token=result?.credential?.idToken;if(!token)throw new Error("Google re-authentication token unavailable.");
+   await reauthenticateWithCredential(user,GoogleAuthProvider.credential(token));
+  }else await reauthenticateWithPopup(user,provider);
+  reauthenticated=true;
+ }catch(e){warnings.push("Google re-authentication failed; cloud deletion was not attempted: "+(e.message||e));}
+ if(reauthenticated){
+  const uid=user.uid,subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
+  let cleanupComplete=true;
+  for(const name of subcollections){
+   try{
+    const snap=await getDocs(collection(db,"trAccountsUsers",uid,name));
+    for(let i=0;i<snap.docs.length;i+=400){
+     const batch=writeBatch(db);snap.docs.slice(i,i+400).forEach(d=>batch.delete(d.ref));await batch.commit();
+    }
+   }catch(e){cleanupComplete=false;warnings.push("Firestore subcollection "+name+" could not be fully deleted: "+(e.message||e));}
+  }
+  if(cleanupComplete){
+   try{await deleteDoc(doc(db,"trAccountsUsers",uid));cloudDeleted=true;}
+   catch(e){warnings.push("Firestore owner document could not be deleted: "+(e.message||e));}
+  }else warnings.push("Firestore owner document was retained because one or more subcollections could not be verified as deleted.");
+  if(cloudDeleted){
+   try{await deleteUser(user);authDeleted=true;}
+   catch(e){warnings.push("Firebase Authentication account could not be deleted: "+(e.message||e));}
   }
  }
- await deleteDoc(doc(db,"trAccountsUsers",uid));
- await deleteUser(user);
- currentUser=null;status("Google account and cloud data deleted.");
- return true;
+ currentUser=null;
+ status(cloudDeleted&&authDeleted?"Cloud records and Firebase account deletion verified.": "Cloud deletion is incomplete; local cleanup should still be performed.");
+ return {cloudDeleted,authDeleted,reauthenticated,warnings};
 };
 
 // Profile fields: Gmail is read-only from Google Auth; other fields are editable.
