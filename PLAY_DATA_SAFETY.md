@@ -11,7 +11,7 @@ This is a draft internal checklist, not a submitted Play Console declaration.
 ## Processing/storage
 - Local ledger/proofs: AES-GCM encrypted; Android Keystore-backed key in native builds, WebCrypto key in browser builds.
 - Cloud ledger and backup: AES-GCM encrypted before Firestore writes. Key recovery is Firebase-controlled escrow, so this is not end-to-end encryption.
-- Profile metadata: currently plaintext local storage and Firestore profile document; must be hardened or explicitly disclosed.
+- Profile metadata: remediation branch encrypts profile locally and in Firestore; legacy plaintext records migrate when read. Verify migration, cloud-key recovery, and cross-device profile reads.
 - Authentication: Google/Firebase Authentication.
 - Service provider: Firebase/Google services for authentication and Firestore sync/backup.
 
