@@ -1,7 +1,7 @@
 /* TR Accounts Cloud: Gmail sign-in, automatic sync, and conflict-safe uploads. */
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, reauthenticateWithPopup, setPersistence, browserLocalPersistence, signInWithCredential } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp, runTransaction, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, reauthenticateWithPopup, reauthenticateWithCredential, deleteUser, setPersistence, browserLocalPersistence, signInWithCredential } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp, runTransaction, collection, getDocs, deleteDoc, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const btn=document.getElementById("cloudSetup"),notice=document.getElementById("moduleNotice");document.getElementById("profileGmailLogin")?.addEventListener("click",()=>btn?.click());
@@ -13,6 +13,28 @@ async function waitForAuthUser(timeout=5000){if(auth?.currentUser)return auth.cu
 function status(msg){if(notice)notice.textContent=msg;if(btn)btn.textContent=currentUser?"Gmail Logout":"Gmail Login";const pb=document.getElementById("profileGmailLogin");if(pb)pb.textContent=currentUser?"🚪 Gmail Logout":"📧 Gmail Login";}
 function jsonData(d){return JSON.stringify(d||{});}
 window.TRAccountsLogout=async()=>{if(!auth)throw new Error("Authentication is not initialized.");if(auth.currentUser)await signOut(auth);currentUser=null;status("Logged out. Local account data is kept on this device.");return true;};
+window.TRAccountsDeleteAccount=async()=>{
+ const user=auth?.currentUser;if(!user||!db)throw new Error("Sign in to the Google account that owns this TR Accounts data.");
+ const provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
+ if(isNativeApp()){
+  const {FirebaseAuthentication}=await import("@capacitor-firebase/authentication");
+  const result=await FirebaseAuthentication.signInWithGoogle({skipNativeAuth:false});
+  const token=result?.credential?.idToken;if(!token)throw new Error("Google re-authentication token unavailable.");
+  await reauthenticateWithCredential(user,GoogleAuthProvider.credential(token));
+ }else await reauthenticateWithPopup(user,provider);
+ const uid=user.uid;
+ const subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
+ for(const name of subcollections){
+  const snap=await getDocs(collection(db,"trAccountsUsers",uid,name));
+  for(let i=0;i<snap.docs.length;i+=400){
+   const batch=writeBatch(db);snap.docs.slice(i,i+400).forEach(d=>batch.delete(d.ref));await batch.commit();
+  }
+ }
+ await deleteDoc(doc(db,"trAccountsUsers",uid));
+ await deleteUser(user);
+ currentUser=null;status("Google account and cloud data deleted.");
+ return true;
+};
 
 // Profile fields: Gmail is read-only from Google Auth; other fields are editable.
 const PROFILE_KEY="tr_accounts_profile_v1";
