@@ -77,7 +77,7 @@ jobs:
           assert 'allow read, write: if owner(uid) || approvedDevice(uid)' in rules and 'function approvedDevice(uid)' in rules, 'Firestore sync must enforce owner or approved-device UID'
           assert 'TR Accounts Logo' in html and 'trLoginForgot' in html and 'attempts>=5' in html, 'PIN login logo or 5-failure recovery visibility missing'
           assert 'trRecoveryGoogle' in html and 'trRecoveryPhone' in html and 'Login with Gmail' in html, 'Gmail + registered phone PIN recovery UI missing'
-          assert 'Verify Gmail & Phone' in html and 'Create New PIN' in html and 'Save New PIN' in html, 'Gmail/phone PIN reset flow missing'
+          assert 'Match Gmail + Registered Phone' in html and 'not SMS-verified' in html and 'Create New PIN' in html and 'Save New PIN' in html, 'Gmail plus registered-phone-match PIN reset flow missing or misrepresented'
           assert 'Register Now' in html and 'regGmailLogin' not in html and 'First sign in with Gmail / Google.' not in html, 'Local-first registration without Gmail gate missing'
           assert 'selfSmsVerifyBtn' not in html and 'tr_accounts_self_sms_verified_v1' not in cloud, 'Profile Self-SMS verification must be removed'
           assert 'TRSmsPlugin' not in build_workflow and 'android.permission.SEND_SMS' not in build_workflow, 'APK build must not add an SMS plugin or SMS permission declaration'
