@@ -12,6 +12,11 @@ Mobile-first person-wise and business accounting app. The security/play-readines
 - Android workflow targets API 36, disables Android OS backup, removes unused legacy permissions, audits merged permissions, and separates debug signing from release signing. Production APK/AAB generation is conditional on all release signing secrets being configured.
 - A draft Privacy Notice and Play Data Safety checklist are included; neither is final nor submitted.
 
+## Privacy and Play readiness
+- [Draft Privacy Notice](privacy-policy.html)
+- [Play Data Safety review checklist](PLAY_DATA_SAFETY.md)
+Both documents are drafts. Final support/contact details, privacy review, Play Data Safety submission, and live/device verification are pending.
+
 ## Features
 - Dashboard totals, person-wise ledgers, transaction add/edit, history filters, recycle-bin restore/delete
 - Person-wise statements, date filtering, opening/running balance, print/PDF, WhatsApp sharing
