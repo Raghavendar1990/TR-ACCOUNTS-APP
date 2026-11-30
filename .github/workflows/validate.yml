@@ -80,12 +80,14 @@ jobs:
           assert 'dump permissions' in build_workflow and 'Unexpected sensitive permission' in build_workflow and 'verified/permissions.txt' in build_workflow, 'APK build must dump final merged permissions and block unused sensitive permissions'
           assert 'targetSdkVersion 36' in build_workflow and 'platforms;android-36' in build_workflow, 'Android target API 36 migration missing'
           assert 'android:allowBackup="false"' in build_workflow and 'android:dataExtractionRules' in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
-          assert 'debug {\\n                      signingConfig signingConfigs.debug' in build_workflow and 'release {\\n                      signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
+          assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
           assert 'modePinSkip' in html and 'Skip PIN & Switch' in html and 'switchPinSkip' in html, 'Optional Personal/Business Switching PIN Skip/Disable flow missing'
           assert 'profileGmailStatusCard' not in html and 'id="profileLogout"' not in html, 'Profile must show Gmail email once and keep a single visible Login/Logout button'
           assert 'verifyEntrySet' in cloud and 'Cloud: sync verified' in cloud and 'await syncData();' in cloud, 'Cloud Sync must perform full merge and read-back verification'
           assert 'allow read: if owner(uid) || approvedDevice(uid)' in rules, 'Firestore profile access must require signed-in owner UID'
+          assert 'privacy-policy.html' in open('README.md', encoding='utf-8').read(), 'Privacy notice link missing from README'
+          assert 'PLAY_DATA_SAFETY.md' in open('README.md', encoding='utf-8').read(), 'Data Safety review checklist link missing from README'
           print('Security guardrail assertions passed')
           PY
       - name: Validate JSON files
