@@ -278,20 +278,25 @@ else{
    try{const review=await window.TRAccountsReviewDeviceRequests();if(review.approvedDevices.length){const revokeUid=prompt("Approved device UIDs:\\n"+review.approvedDevices.join("\\n")+"\\n\\nEnter a UID to revoke access, or leave blank to finish.");if(revokeUid?.trim()){await window.TRAccountsRevokeApprovedDevice(revokeUid);alert("Device access revoked.");}}}catch(e){alert("Review failed: "+e.message);}
   });
   document.getElementById("deleteAccountData")?.addEventListener("click",async()=>{
-   const confirmed=confirm("PERMANENTLY DELETE your Google account from TR Accounts, all cloud ledger/backup/profile records, and local app data on this device? Downloaded/exported backups on other locations are not deleted. This cannot be undone.");
+   const confirmed=confirm("PERMANENTLY DELETE your TR Accounts cloud records, Firebase sign-in account, and local app data on this device? Downloaded/exported backups outside the app-managed folder are not deleted. This cannot be undone.");
    if(!confirmed)return;
-   status("Re-authenticating Google account before deletion…");
-   try{
-    await window.TRAccountsDeleteAccount();
-    const cleanup=await window.TRStorage?.clearLocalData?.();
-    const warnings=[...(cleanup?.warnings||[])];
-    const preferences=window.Capacitor?.Plugins?.Preferences;
-    try{await preferences?.clear?.();}catch(e){warnings.push("Native app preferences could not be cleared: "+(e.message||e));}
-    if(cleanup?.backupFolderCleanup==="permission-denied"||cleanup?.backupFolderCleanup==="partial"||cleanup?.backupFolderCleanup==="failed")warnings.push("The app-managed backup folder may still contain files.");
-    status(warnings.length?"Google account and cloud data deleted; local app data cleared, but cleanup warnings remain. Remove any remaining app backup files manually.":"Google account, cloud data, and local app data deleted. Reloading.");
-    if(warnings.length)alert("Account deletion completed in Google/Firebase, but some local cleanup could not be verified. Please manually remove any remaining TR Accounts backup files. Details: "+warnings.join(" • "));
-    location.reload();
-   }catch(err){console.error("Account deletion failed",err);status("Deletion failed or incomplete: "+(err.code||err.message||"unknown error")+" — retry after sign-in.");}
+   status("Re-authenticating and deleting account data…");
+   const warnings=[];let result={cloudDeleted:false,authDeleted:false,warnings:[]};
+   try{result=await window.TRAccountsDeleteAccount();warnings.push(...(result?.warnings||[]));}
+   catch(err){warnings.push("Cloud deletion could not be completed: "+(err.code||err.message||"unknown error"));}
+   if(!result?.cloudDeleted)warnings.push("Cloud records may remain in Firebase. Sign in again and retry deletion after resolving the reported issue.");
+   if(result?.cloudDeleted&&!result?.authDeleted)warnings.push("Firebase Authentication account remains. Sign in again and retry account deletion.");
+   let cleanup=null;
+   try{cleanup=await window.TRStorage?.clearLocalData?.();warnings.push(...(cleanup?.warnings||[]));}
+   catch(e){warnings.push("Local data/key cleanup failed: "+(e.message||e));}
+   const preferences=window.Capacitor?.Plugins?.Preferences;
+   try{await preferences?.clear?.();}catch(e){warnings.push("Native app preferences could not be cleared: "+(e.message||e));}
+   if(cleanup?.backupFolderCleanup==="permission-denied"||cleanup?.backupFolderCleanup==="partial"||cleanup?.backupFolderCleanup==="failed")warnings.push("The app-managed backup folder may still contain files.");
+   try{if(auth?.currentUser)await signOut(auth);}catch(e){warnings.push("Firebase sign-out failed after deletion: "+(e.message||e));}
+   const complete=!!result?.cloudDeleted&&!!result?.authDeleted&&!warnings.length;
+   status(complete?"TR Accounts cloud and local deletion completed. Reloading.":"Local cleanup attempted. Cloud/Auth deletion is incomplete or cleanup warnings remain; sign in again to retry.");
+   if(warnings.length)alert("Deletion was attempted. Local data has been cleared where possible, but completion is not verified. Cloud/Auth status: "+(result?.cloudDeleted?"cloud records deleted":"cloud records may remain")+", "+(result?.authDeleted?"Firebase account deleted":"Firebase account may remain")+". Details: "+warnings.join(" • "));
+   location.reload();
   });
   window.addEventListener("tr-accounts-data-updated",()=>{if(!currentUser)return;clearTimeout(timer);timer=setTimeout(async()=>{if(syncing)return;await guardedUpload();},1200);});
   window.addEventListener("tr-accounts-load-cloud",e=>{const d=e.detail||{};if(!Array.isArray(d.people)||!Array.isArray(d.transactions)){status("Cloud data format invalid");return;}const payload={...d,pinHash:"",recoveryHash:""};if(window.TRAccountsApplyCloudData){window.TRAccountsApplyCloudData(payload);status("Cloud data loaded");}else{localStorage.setItem("tr_accounts_data_v1",JSON.stringify(payload));alert("Cloud data saved locally. Reload app to apply.");}});
