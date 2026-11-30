@@ -81,7 +81,7 @@ jobs:
           assert config.get('plugins', {}).get('FirebaseAuthentication', {}).get('providers') == ['google.com'], 'Unused Firebase Phone Auth provider must be removed'
           assert 'dump permissions' in build_workflow and 'Unexpected sensitive permission' in build_workflow and 'verified/permissions.txt' in build_workflow, 'APK build must dump final merged permissions and block unused sensitive permissions'
           assert 'targetSdkVersion 36' in build_workflow and 'platforms;android-36' in build_workflow, 'Android target API 36 migration missing'
-          assert 'android-actions/setup-android@v3' in build_workflow, 'Android command-line tools setup missing'
+          assert 'android-actions/setup-android@v4' in build_workflow, 'Android command-line tools setup missing'
           assert "request.resource.data.profile == resource.data.profile" in rules, 'Firestore rules must block plaintext profile writes while allowing legacy field deletion'
           assert "request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt" in rules, 'Firestore parent create must not allow plaintext profile fields'
           privacy = open('privacy-policy.html', encoding='utf-8').read()
@@ -97,6 +97,8 @@ jobs:
           assert 'TR-PROFILE-LOCAL-1' in cloud and 'profileEncrypted' in cloud and 'profileEncrypted' in rules, 'Profile metadata must be encrypted locally and in Firestore'
           assert 'clearLocalData' in storage and 'secureDeleteKey' in build_workflow, 'Local data/key deletion support missing'
           assert 'npm audit --omit=dev --audit-level=high' in build_workflow, 'Runtime dependency audit missing'
+          assert 'npm ci --no-audit --no-fund' in build_workflow and 'npm install' not in build_workflow and __import__('os').path.exists('package-lock.json'), 'Committed lockfile and npm ci required for reproducible installs'
+          assert '@grpc/grpc-js' in open('package.json', encoding='utf-8').read() and '1.13.6' in open('package.json', encoding='utf-8').read(), 'Patched grpc override missing'
           assert 'steps.signing.outputs.configured == \'true\'' in build_workflow and 'secrets.ANDROID_KEYSTORE_BASE64 != \'\'' not in build_workflow, 'Production signing must use step outputs, not secrets in if expressions'
           assert 'pull_request:' in build_workflow and 'security/play-readiness-remediation' in build_workflow, 'Android build workflow must validate remediation PR/branch'
           assert 'jarsigner -verify -verbose -certs "$RELEASE_AAB"' in build_workflow and 'apk-release-build-' in build_workflow, 'Production AAB signature verification and release asset publication missing'
