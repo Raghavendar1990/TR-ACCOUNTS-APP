@@ -93,7 +93,7 @@ jobs:
           assert 'profileGmailStatusCard' not in html and 'id="profileLogout"' not in html, 'Profile must show Gmail email once and keep a single visible Login/Logout button'
           assert 'verifyEntrySet' in cloud and 'Cloud: sync verified' in cloud and 'await syncData();' in cloud, 'Cloud Sync must perform full merge and read-back verification'
           assert 'allow read: if owner(uid) || approvedDevice(uid)' in rules, 'Firestore profile access must require signed-in owner UID'
-          assert 'privacy-policy.html' in open('README.md', encoding='utf-8').read(), 'Privacy notice link missing from README'
+          assert 'privacy-policy.html' in open('README.md', encoding='utf-8').read() and 'privacy-policy.html' in html, 'Privacy notice must be linked in README and app UI'
           assert 'PLAY_DATA_SAFETY.md' in open('README.md', encoding='utf-8').read(), 'Data Safety review checklist link missing from README'
           print('Security guardrail assertions passed')
           PY
