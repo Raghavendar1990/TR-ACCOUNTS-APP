@@ -71,7 +71,12 @@ window.TRAccountsCheckDeviceApproval=async ownerUid=>{
  if(state==="rejected"){localStorage.removeItem(PENDING_OWNER_KEY);status("Owner rejected the device request. You can request again.");return "rejected";}
  localStorage.setItem(PENDING_OWNER_KEY,ownerUid);status("Device approval is pending.");return "pending";
 };
-window.TRAccountsDisconnectApprovedOwner=()=>{
+window.TRAccountsDisconnectApprovedOwner=async()=>{
+ const user=auth?.currentUser,ownerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||"").trim();
+ if(user&&ownerUid&&ownerUid!==user.uid){
+  try{const ref=doc(db,"trAccountsUsers",ownerUid),snap=await getDoc(ref),approved=snap.exists()?snap.data().approvedDevices||[]:[];if(approved.includes(user.uid))await updateDoc(ref,{approvedDevices:approved.filter(uid=>uid!==user.uid));}
+  catch(e){console.warn("Self-revocation failed; owner may need to revoke manually",e);status("Owner-cloud link cleared locally. Owner must revoke this UID if server-side self-revocation failed.");}
+ }
  localStorage.removeItem(APPROVED_OWNER_KEY);localStorage.removeItem(PENDING_OWNER_KEY);
  status("Disconnected from the owner cloud. Local records remain on this device.");return true;
 };
@@ -114,7 +119,8 @@ window.TRAccountsDeleteAccount=async()=>{
   reauthenticated=true;
  }catch(e){warnings.push("Google re-authentication failed; cloud deletion was not attempted: "+(e.message||e));}
  if(reauthenticated){
-  const uid=user.uid,subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
+  const uid=user.uid,approvedOwnerUid=String(localStorage.getItem(APPROVED_OWNER_KEY)||"").trim(),subcollections=["syncEntries","keyRecovery","deviceRequests","cloudBackups"];
+  if(approvedOwnerUid&&approvedOwnerUid!==uid){try{const ownerRef=doc(db,"trAccountsUsers",approvedOwnerUid),ownerSnap=await getDoc(ownerRef),approved=ownerSnap.exists()?ownerSnap.data().approvedDevices||[]:[];if(approved.includes(uid))await updateDoc(ownerRef,{approvedDevices:approved.filter(deviceUid=>deviceUid!==uid));}catch(e){warnings.push("Approved-owner UID could not be self-revoked before account deletion: "+(e.message||e));}}
   let cleanupComplete=true;
   for(const name of subcollections){
    try{
@@ -271,7 +277,7 @@ else{
    const user=auth?.currentUser;if(!user){status("Sign in with Gmail before device approval.");return;}
    const ownerUid=prompt("Enter the cloud owner UID to request/check approval. Leave blank to review requests and revoke devices for your own Gmail. Type DISCONNECT to clear this device's owner-cloud link.");
    if(ownerUid===null)return;
-   if(ownerUid.trim().toUpperCase()==="DISCONNECT"){window.TRAccountsDisconnectApprovedOwner();alert("Owner-cloud link cleared. Your local data was not deleted.");return;}
+   if(ownerUid.trim().toUpperCase()==="DISCONNECT"){await window.TRAccountsDisconnectApprovedOwner();alert("Owner-cloud link cleared. Your local data was not deleted. If server-side revocation failed, ask the owner to revoke this UID.");return;}
    if(ownerUid.trim()){
     try{const state=await window.TRAccountsCheckDeviceApproval(ownerUid);if(state==="not-requested"||state==="rejected"){await window.TRAccountsRequestDeviceApproval(ownerUid);alert("Approval request sent. Ask the owner to approve it.");return;}if(state==="pending"){alert("Approval is still pending. Ask the owner to review the request.");return;}if(state==="approved"){await syncData();alert("Owner approval verified. Ledger sync now uses the approved owner's cloud.");return;}}catch(e){alert("Approval check failed: "+e.message);}return;
    }
