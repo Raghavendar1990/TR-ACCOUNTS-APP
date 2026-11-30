@@ -23,6 +23,11 @@ Mobile-first person-wise and business accounting app. This repository is an acti
 - Different-Gmail device access remains owner-approval based
 - PWA manifest, offline service-worker shell, Capacitor Android setup, APK workflow with GitHub Release assets (release assets are not subject to Actions artifact retention expiry).
 
+## Security remediation in progress
+- [Draft Privacy Notice](privacy-policy.html) and [Play Data Safety review checklist](PLAY_DATA_SAFETY.md) were added; they are drafts and must be finalized before Play submission.
+- Android workflow now targets API 36, disables OS backup, removes unused legacy permissions, keeps debug signing separate, and conditionally builds a production-signed APK/AAB only when all release signing secrets are configured. Debug APKs are explicitly labeled as prerelease artifacts.
+- Runtime dependency audit is added to the APK build. Audit findings must be resolved before a green production-ready build.
+
 ## Not yet implemented or verified
 - Same-Gmail multi-device sync, conflict handling, and different-Gmail owner approval remain unverified
 - Automated daily/weekly backup scheduling
