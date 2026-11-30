@@ -82,6 +82,7 @@ jobs:
           config = __import__('json').load(open('capacitor.config.json', encoding='utf-8'))
           assert config.get('plugins', {}).get('FirebaseAuthentication', {}).get('providers') == ['google.com'], 'Unused Firebase Phone Auth provider must be removed'
           assert 'dump permissions' in build_workflow and 'Unexpected sensitive permission' in build_workflow and 'verified/permissions.txt' in build_workflow, 'APK build must dump final merged permissions and block unused sensitive permissions'
+          assert 'com.google.android.providers.gsf.permission.READ_GSERVICES' in build_workflow and 'tools}node' in build_workflow, 'Merged Google GSF READ_GSERVICES permission must be removed at manifest merge'
           assert 'targetSdkVersion 36' in build_workflow and 'platforms;android-36' in build_workflow, 'Android target API 36 migration missing'
           assert 'android-actions/setup-android@v4' in build_workflow, 'Android command-line tools setup missing'
           assert 'ET.parse(manifest)' in build_workflow and 'app.set(f\'{{{android}}}allowBackup\',\'false\')' in build_workflow, 'Android manifest must be XML-parsed and hardened without duplicate attributes'
