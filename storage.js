@@ -30,6 +30,15 @@
   async function getProof(id){if(!id)return null;const db=await fileDb(),item=await new Promise((resolve,reject)=>{const tx=db.transaction(FILE_STORE,"readonly"),r=tx.objectStore(FILE_STORE).get(id);r.onsuccess=()=>resolve(r.result||null);r.onerror=()=>reject(r.error);});db.close();if(!item)return null;if(!item.encrypted)return item;const native=window.Capacitor?.Plugins?.TRSecureStorage;let plain;if(item.nativeKeystore){if(!native?.secureDecrypt)throw new Error("Android Keystore plugin unavailable.");const result=await native.secureDecrypt({iv:item.iv,ciphertext:item.ciphertext,isBase64:true});const binary=atob(result.data);plain=Uint8Array.from(binary,c=>c.charCodeAt(0));}else{const key=await getKey();plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(item.iv)},key,unb64(item.ciphertext));}const blob=new Blob([plain],{type:item.type});return {...item,blob};}
   async function deleteProof(id){if(!id)return false;const db=await fileDb();return new Promise((resolve,reject)=>{const tx=db.transaction(FILE_STORE,"readwrite");tx.objectStore(FILE_STORE).delete(id);tx.oncomplete=()=>{db.close();resolve(true);};tx.onerror=()=>{db.close();reject(tx.error);};tx.onabort=()=>{db.close();reject(tx.error);};});}
   async function clearLocalData(){
+    const handle=await backupDirHandle().catch(()=>null);
+    if(handle){
+      try{
+        if(handle.native){const fs=await import("@capacitor/filesystem");await fs.Filesystem.rmdir({path:handle.dir,directory:fs.Directory?.Documents||"DOCUMENTS",recursive:true});}
+        else if(handle.queryPermission&&await handle.queryPermission({mode:"readwrite"})==="granted"){
+          for(const name of await listBackups())try{await handle.removeEntry(name);}catch{}
+        }
+      }catch(e){console.warn("Backup-folder cleanup skipped; user-managed backups may remain",e);}
+    }
     const native=window.Capacitor?.Plugins?.TRSecureStorage;
     if(native?.secureDeleteKey){try{await native.secureDeleteKey();}catch(e){console.warn("Native key deletion failed",e);}}
     const appKeys=[];
