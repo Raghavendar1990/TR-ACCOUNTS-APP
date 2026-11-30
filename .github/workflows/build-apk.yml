@@ -459,10 +459,17 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -q "package: name='com.raghavendar.traccountsledger'"
           "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | tee verified/manifest-tree.txt
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:debuggable (0x0101000f)=true"
           MANIFEST_TREE="$(cat verified/manifest-tree.txt)" python3 - <<'PY'
           import os,re
           tree=os.environ["MANIFEST_TREE"]
+          debug_lines=[line for line in tree.splitlines() if "android:debuggable" in line]
+          if not debug_lines: raise SystemExit("Merged manifest missing android:debuggable")
+          debug_line=debug_lines[-1]
+          dm=re.search(r"=\\(type 0x12\\)(0x[0-9a-fA-F]+)",debug_line)
+          if dm:
+            if dm.group(1).lower()!="0xffffffff": raise SystemExit("Debug APK must be debuggable: "+debug_line)
+          elif not re.search(r"=\\s*true(?:\\s|$)",debug_line,re.I):
+            raise SystemExit("Could not verify debug APK debuggable=true: "+debug_line)
           lines=[line for line in tree.splitlines() if "android:allowBackup" in line]
           if not lines: raise SystemExit("Merged manifest missing android:allowBackup")
           line=lines[-1]
