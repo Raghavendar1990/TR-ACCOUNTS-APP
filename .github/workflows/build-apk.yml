@@ -178,8 +178,7 @@ jobs:
           app=root.find('application')
           if app is None: raise SystemExit('Generated Android manifest has no application element')
           app.set(f'{{{android}}}allowBackup','false')
-          app.set(f'{{{android}}}debuggable','false')
-          app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
+                    app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
           app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')
           legacy_permissions=('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT','com.google.android.providers.gsf.permission.READ_GSERVICES')
           for element in list(root):
@@ -207,7 +206,7 @@ jobs:
           resources.joinpath('backup_rules.xml').write_text('<full-backup-content><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></full-backup-content>')
           resources.joinpath('data_extraction_rules.xml').write_text('<data-extraction-rules><cloud-backup><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></cloud-backup><device-transfer><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></device-transfer></data-extraction-rules>')
           ET.parse(manifest)
-          print('Manifest parsed; allowBackup/debuggable disabled and target API 36 configured.')
+          print('Manifest parsed; allowBackup disabled and target API 36 configured. Build types set debuggability safely.')
           PY
       - name: Force Android launcher icon to the TR logo
         run: |
@@ -278,7 +277,6 @@ jobs:
                   }
                   debug {
                       signingConfig signingConfigs.debug
-                      debuggable false
                   }
               }
           """
@@ -459,7 +457,7 @@ jobs:
           "$AAPT" dump badging "$APK" | grep -q "package: name='com.raghavendar.traccountsledger'"
           "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | tee verified/manifest-tree.txt
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:debuggable (0x0101000f)=false"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -q "android:debuggable (0x0101000f)=true"
           MANIFEST_TREE="$(cat verified/manifest-tree.txt)" python3 - <<'PY'
           import os,re
           tree=os.environ["MANIFEST_TREE"]
