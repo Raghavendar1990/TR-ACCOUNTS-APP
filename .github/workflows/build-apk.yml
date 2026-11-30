@@ -21,24 +21,7 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: mkdir -p web && cp index.html storage.js manifest.webmanifest sw.js cloud.js business-suite.js firebase-config.js privacy-policy.html 'trlogo-1024(1).png' web/ && cp -r icons web/icons
-      - run: npm install --no-audit --no-fund
-      - name: Upload generated npm lockfile for review
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: npm-lockfile-${{ github.run_number }}
-          path: package-lock.json
-          if-no-files-found: warn
-      - name: Commit generated npm lockfile to remediation branch
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/security/play-readiness-remediation' }}
-        run: |
-          if [ -n "$(git status --porcelain package-lock.json)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "Add npm dependency lockfile"
-            git push origin HEAD:security/play-readiness-remediation
-          fi
+      - run: npm ci --no-audit --no-fund
       - name: Audit runtime dependencies for high severity vulnerabilities
         run: npm audit --omit=dev --audit-level=high
       - run: npx esbuild cloud.js --bundle --format=esm --outfile=web/cloud.js
