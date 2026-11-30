@@ -269,7 +269,8 @@ jobs:
           if "ANDROID_KEYSTORE_PATH" not in s:
               s = s.replace("android {", "android {" + block, 1)
               p.write_text(s)
-          PY      - name: Set Android app version
+          PY
+      - name: Set Android app version
         run: sed -i -E 's/versionCode [0-9]+/versionCode 28/; s/versionName "[^"]+"/versionName "1.0"/' android/app/build.gradle
       - name: Configure Maven mirrors and dependency fallback
         run: |
