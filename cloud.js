@@ -3,6 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebas
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, reauthenticateWithPopup, reauthenticateWithCredential, deleteUser, setPersistence, browserLocalPersistence, signInWithCredential } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp, runTransaction, collection, getDocs, deleteDoc, writeBatch, deleteField, arrayUnion, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { deleteFirestoreSubcollections } from "./account-deletion.mjs";
 
 const btn=document.getElementById("cloudSetup"),notice=document.getElementById("moduleNotice");document.getElementById("profileGmailLogin")?.addEventListener("click",()=>btn?.click());
 const loginGate=document.getElementById("trLoginGate"),loginStatus=document.getElementById("trLoginStatus"),googleLoginBtn=document.getElementById("trGoogleLogin");function loginMsg(s){if(loginStatus)loginStatus.textContent=s;}function showLoginGate(show){if(loginGate)loginGate.style.display=show?"flex":"none";if(show){document.querySelector(".app").style.display="none";document.querySelector(".nav").style.display="none";}}
@@ -130,15 +131,9 @@ window.TRAccountsDeleteAccount=async()=>{
    if(approvedOwnerUid){try{const ownerRef=doc(db,"trAccountsUsers",linkedOwnerUid),ownerSnap=await getDoc(ownerRef),approved=ownerSnap.exists()?ownerSnap.data().approvedDevices||[]:[];if(approved.includes(uid))await updateDoc(ownerRef,{approvedDevices:approved.filter(deviceUid=>deviceUid!==uid)});}catch(e){warnings.push("Approved-owner UID could not be self-revoked before account deletion: "+(e.message||e));}}
    try{await deleteDoc(doc(db,"trAccountsUsers",linkedOwnerUid,"deviceRequests",uid));}catch(e){warnings.push("Owner device-request record could not be removed during account deletion: "+(e.message||e));}
   }
-  let cleanupComplete=true;
-  for(const name of subcollections){
-   try{
-    const snap=await getDocs(collection(db,"trAccountsUsers",uid,name));
-    for(let i=0;i<snap.docs.length;i+=400){
-     const batch=writeBatch(db);snap.docs.slice(i,i+400).forEach(d=>batch.delete(d.ref));await batch.commit();
-    }
-   }catch(e){cleanupComplete=false;warnings.push("Firestore subcollection "+name+" could not be fully deleted: "+(e.message||e));}
-  }
+  const cleanup=await deleteFirestoreSubcollections({db,uid,names:subcollections,collection,getDocs,writeBatch});
+  warnings.push(...cleanup.warnings);
+  const cleanupComplete=cleanup.complete;
   if(cleanupComplete){
    try{await deleteDoc(doc(db,"trAccountsUsers",uid));cloudDeleted=true;}
    catch(e){warnings.push("Firestore owner document could not be deleted: "+(e.message||e));}
