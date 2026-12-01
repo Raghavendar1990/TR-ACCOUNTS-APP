@@ -10,23 +10,29 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Validate JavaScript syntax in index.html
+      - name: Validate all inline JavaScript in index.html
         run: |
           python3 - <<'PY'
           import re
           html=open('index.html', encoding='utf-8').read()
-          scripts=re.findall(r'<script(?:\s+type=["\']module["\'])?>(.*?)</script>', html, re.S)
-          if not scripts:
+          scripts=re.findall(r'<script\b([^>]*)>(.*?)</script>', html, re.S)
+          inline=[body for attrs,body in scripts if 'src=' not in attrs]
+          if not inline:
             raise SystemExit('No inline script found')
-          open('/tmp/tr-accounts.mjs','w',encoding='utf-8').write(scripts[-1])
+          for i,body in enumerate(inline):
+            open(f'/tmp/tr-accounts-inline-{i}.mjs','w',encoding='utf-8').write(body)
           PY
-          node --check /tmp/tr-accounts.mjs
+          for f in /tmp/tr-accounts-inline-*.mjs; do node --check "$f"; done
       - name: Validate encrypted local storage JavaScript
         run: cp storage.js /tmp/tr-accounts-storage.js && node --check /tmp/tr-accounts-storage.js
       - name: Validate cloud module JavaScript syntax
         run: cp cloud.js /tmp/tr-accounts-cloud.mjs && node --check /tmp/tr-accounts-cloud.mjs
       - name: Validate Business Suite JavaScript
         run: node --check business-suite.js
+      - name: Test security/storage migration suite
+        run: npm test
+      - name: Validate account deletion helper JavaScript
+        run: node --check account-deletion.mjs
       - name: Verify security and data-safety guardrails
         run: |
           python3 - <<'PY'
@@ -34,14 +40,22 @@ jobs:
           cloud = open('cloud.js', encoding='utf-8').read()
           rules = open('firestore.rules', encoding='utf-8').read()
           storage = open('storage.js', encoding='utf-8').read()
+          business = open('business-suite.js', encoding='utf-8').read()
+          deletion = open('account-deletion.mjs', encoding='utf-8').read()
           assert 'AES-GCM' in storage and 'device-data-key' in storage and 'crypto.subtle.generateKey' in storage, 'Automatic device encryption key and AES-GCM local encryption missing'
+          assert 'TR-BUSINESS-ENC-1' in business and 'storage.encryptObject' in business and 'storage.decryptObject' in business, 'Business Suite local records must use device encryption'
+          assert 'migrateLegacyBusinessStorage' in business and 'await persistBusinessSnapshot' in business, 'Legacy plaintext Business Suite storage migration must encrypt before replacing local data'
+          assert 'localStorage.setItem(KEY,raw)' not in business and 'localStorage.setItem(BACKUP_KEY,raw)' not in business, 'Business Suite must not write plaintext local records or backup copies'
+          assert 'window.TRBusinessReady=businessDataReady' in business and 'await window.TRBusinessReady' in cloud, 'Cloud sync/upload must wait for encrypted Business Suite storage initialization'
           assert 'TRSecureStorage' in storage and 'TRSecurePlugin' in open('.github/workflows/build-apk.yml', encoding='utf-8').read() and 'AndroidKeyStore' in open('.github/workflows/build-apk.yml', encoding='utf-8').read(), 'Native Android Keystore integration missing'
           assert 'chooseBackupFolder' in storage and 'autoBackup' in storage, 'Automatic encrypted backup folder support missing'
           assert '@capacitor/filesystem' in open('package.json', encoding='utf-8').read() and '.TRAccounts/Backup' in storage, 'Android Documents backup folder integration missing'
           build_workflow = open('.github/workflows/build-apk.yml', encoding='utf-8').read()
           assert 'retention-days: 30' not in build_workflow and 'retention-days:' not in build_workflow, 'APK Actions artifact must not have a hard-coded short retention'
-          assert 'softprops/action-gh-release@v3.0.4' in build_workflow and 'actions/upload-artifact@v6' in build_workflow and 'files: verified/TR-Accounts-v1.0.apk' in build_workflow, 'APK must use Node 24-compatible release/artifact actions and publish a permanent download asset'
-          assert 'Force Android launcher icon to the TR logo' in build_workflow and 'android:icon="@mipmap/ic_launcher"' in build_workflow and 'android:roundIcon="@mipmap/ic_launcher_round"' in build_workflow, 'Android launcher must explicitly use generated TR logo icon resources'
+          assert 'softprops/action-gh-release@v3.0.4' in build_workflow and 'actions/upload-artifact@v6' in build_workflow and 'files: TR-Accounts-v1.0-debug.apk' in build_workflow, 'Debug APK artifact/release asset must be explicitly named and uploaded'
+          assert 'permissions:\n  contents: read' in build_workflow and 'publish:\n    needs: apk' in build_workflow and 'permissions:\n      contents: write' in build_workflow, 'Build job must be read-only; write permissions must be isolated to main-only publishing job'
+          assert 'contents: write' not in build_workflow.split('jobs:',1)[0], 'Workflow-wide write token permissions are forbidden'
+          assert 'Force Android launcher icon to the TR logo' in build_workflow and "app.set(f'{{{android}}}icon','@mipmap/ic_launcher')" in build_workflow and "app.set(f'{{{android}}}roundIcon','@mipmap/ic_launcher_round')" in build_workflow, 'Android launcher must explicitly use generated TR logo icon resources'
           assert '@drawable/ic_launcher_foreground' in build_workflow, 'Adaptive launcher icon must reference density-independent generated TR logo foreground'
           assert 'TRAccountsCloudBackupEncrypt' in cloud and 'TR-CLOUD-ENC-1' in cloud, 'Gmail-authenticated cloud backup encryption/recovery missing'
           assert 'encryptCloudItem' in cloud and 'decryptCloudItem' in cloud and 'keyRecovery' in cloud, 'Encrypted Firestore sync/key escrow missing'
@@ -62,11 +76,13 @@ jobs:
           assert "appStateChange" in html and "if(state?.isActive){dismiss();" in html, 'Capacitor app resume must dismiss splash after app switching'
           assert "window.addEventListener('focus',dismiss)" in html and "window.addEventListener('pageshow',dismiss)" in html, 'Splash must dismiss on browser/WebView resume and focus'
           assert 'APP_PIN_ATTEMPTS_KEY' in html and 'getAppPinAttempts()>=5' in html, 'PIN attempt limit/recovery visibility missing'
+          assert 'APP_PIN_LOCK_KEY' in html and 'APP_PIN_LOCK_MS=60000' in html and 'MODE_PIN_LOCK_KEY' in html and 'LOCK_MS=60000' in html, 'App/login/switch PIN lockout cooldown missing'
+          assert 'TR-PIN-ENC-1' in html and 'TR-SWITCH-PIN-ENC-1' in html and 'storeHash' in html and 'storeSwitchPinHash' in html, 'Login and switching PIN hashes must be encrypted at rest'
           assert 'Create new 4–8 digit PIN' in html and 'Create a new recovery code' in html, 'Recovery must replace PIN and recovery code'
           assert 'allow read, write: if owner(uid) || approvedDevice(uid)' in rules and 'function approvedDevice(uid)' in rules, 'Firestore sync must enforce owner or approved-device UID'
           assert 'TR Accounts Logo' in html and 'trLoginForgot' in html and 'attempts>=5' in html, 'PIN login logo or 5-failure recovery visibility missing'
           assert 'trRecoveryGoogle' in html and 'trRecoveryPhone' in html and 'Login with Gmail' in html, 'Gmail + registered phone PIN recovery UI missing'
-          assert 'Verify Gmail & Phone' in html and 'Create New PIN' in html and 'Save New PIN' in html, 'Gmail/phone PIN reset flow missing'
+          assert 'Match Gmail + Registered Phone' in html and 'not SMS-verified' in html and 'Create New PIN' in html and 'Save New PIN' in html, 'Gmail plus registered-phone-match PIN reset flow missing or misrepresented'
           assert 'Register Now' in html and 'regGmailLogin' not in html and 'First sign in with Gmail / Google.' not in html, 'Local-first registration without Gmail gate missing'
           assert 'selfSmsVerifyBtn' not in html and 'tr_accounts_self_sms_verified_v1' not in cloud, 'Profile Self-SMS verification must be removed'
           assert 'TRSmsPlugin' not in build_workflow and 'android.permission.SEND_SMS' not in build_workflow, 'APK build must not add an SMS plugin or SMS permission declaration'
@@ -78,11 +94,72 @@ jobs:
           config = __import__('json').load(open('capacitor.config.json', encoding='utf-8'))
           assert config.get('plugins', {}).get('FirebaseAuthentication', {}).get('providers') == ['google.com'], 'Unused Firebase Phone Auth provider must be removed'
           assert 'dump permissions' in build_workflow and 'Unexpected sensitive permission' in build_workflow and 'verified/permissions.txt' in build_workflow, 'APK build must dump final merged permissions and block unused sensitive permissions'
+          assert 'com.google.android.providers.gsf.permission.READ_GSERVICES' in build_workflow and "tools='http://schemas.android.com/tools'" in build_workflow and "node':'remove" in build_workflow, 'Merged Google GSF READ_GSERVICES permission must be removed at manifest merge'
+          assert 'targetSdkVersion 36' in build_workflow and 'platforms;android-36' in build_workflow, 'Android target API 36 migration missing'
+          assert 'com.android.tools.build:gradle:8.10.1' in build_workflow, 'Android Gradle Plugin must be pinned to API 36-compatible 8.10.1'
+          assert build_workflow.index("maven { url 'https://dl.google.com/dl/android/maven2' }") < build_workflow.index("maven { url 'https://maven.aliyun.com/repository/google' }"), 'Official Google Maven repository must be preferred before mirrors'
+          assert build_workflow.index("maven { url 'https://repo.maven.apache.org/maven2' }") < build_workflow.index("maven { url 'https://maven.aliyun.com/repository/central' }"), 'Official Maven Central must be preferred before mirrors'
+          assert 'android-actions/setup-android@v4' in build_workflow, 'Android command-line tools setup missing'
+          assert 'ET.parse(manifest)' in build_workflow and 'app.set(f\'{{{android}}}allowBackup\',\'false\')' in build_workflow, 'Android manifest must be XML-parsed and hardened without duplicate attributes'
+          assert "request.resource.data.profile == resource.data.profile" in rules, 'Firestore rules must block plaintext profile writes while allowing legacy field deletion'
+          assert "request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt" in rules, 'Firestore parent create must not allow plaintext profile fields'
+          privacy = open('privacy-policy.html', encoding='utf-8').read()
+          assert 'Draft for review' in privacy and 'not final' in privacy and 'account/data deletion' in privacy, 'Privacy notice must remain a truthful draft and describe deletion'
+          assert "app.set(f'{{{android}}}allowBackup','false')" in build_workflow and "app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')" in build_workflow and 'backup_rules.xml' in build_workflow, 'Android backup exclusions must be generated'
+          assert 'require_false("allowBackup")' in build_workflow and 'require_false("debuggable")' in build_workflow and 'Could not verify android:allowBackup false' in build_workflow, 'Merged manifest boolean verification must parse AAPT XML-tree format'
+          assert 'signingConfig signingConfigs.debug' in build_workflow and 'signingConfig signingConfigs.release' in build_workflow, 'Debug and release signing must be separate'
+          assert 'debuggable false' not in build_workflow and 'debug_lines=[line for line in tree.splitlines() if "android:debuggable" in line' in build_workflow and 'Debug APK must be debuggable' in build_workflow, 'Debug build must use Gradle default debuggability and verify AAPT boolean encoding'
+          assert "package: name='com.raghavendar.traccountsledger'" in build_workflow, 'APK package identity must be explicitly verified'
+          assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
+          assert 'Verify production signer, package, target SDK, and permissions' in build_workflow and 'Verify production signer matches Firebase OAuth SHA-1' in build_workflow and 'FIREBASE_OAUTH_SHA1S' in build_workflow, 'Production Firebase Console SHA-1 gate missing'
+          assert 'TRAccountsDeleteAccount' in cloud and 'deleteAccountData' in html and 'deleteUser(user)' in cloud, 'In-app account deletion path missing'
+          assert 'deleteFirestoreSubcollections' in cloud and 'read-after-write verification' in deletion and 'remaining.size' in deletion, 'Account deletion must verify every subcollection is empty before removing owner document'
+          assert 'cloudDeleted' in cloud and 'authDeleted' in cloud and 'clearLocalData' in cloud and 'signOut(auth)' in cloud, 'Account deletion must report partial failures and always attempt local cleanup/sign-out'
+          assert 'TRAccountsRequestDeviceApproval' in cloud and 'TRAccountsReviewDeviceRequests' in cloud and 'deviceApprovalBtn' in html, 'Second-device request and owner approval UI missing'
+          assert 'TRAccountsCheckDeviceApproval' in cloud and 'TRAccountsRevokeApprovedDevice' in cloud and 'cloudOwnerRef(currentUser)' in cloud, 'Approved second devices must check, sync to owner UID, and be revocable'
+          assert 'approvedDevices' in rules and 'arrayUnion(data.requesterUid)' in cloud, 'Owner approval must grant approved-device UID access'
+          assert 'request.auth.uid not in request.resource.data.approvedDevices' in rules and 'TRAccountsDisconnectApprovedOwner' in cloud, 'Approved devices must be able to revoke only their own UID'
+          assert 'requestId == request.auth.uid' in rules and 'request.resource.data.keys().hasOnly' in rules, 'Device approval requests must be UID-bound and field-restricted'
+          assert 'allow create, update, delete: if owner(uid)' in rules, 'Only owner UID may write/rotate cloud encryption key escrow'
+          assert 'PBKDF2' in html and '210000' in html and 'verifyHashAndUpgrade' in html, 'PIN/recovery hash must use salted PBKDF2 with legacy migration'
+          assert 'TR-PROFILE-LOCAL-1' in cloud and 'profileEncrypted' in cloud and 'profileEncrypted' in rules, 'Profile metadata must be encrypted locally and in Firestore'
+          assert 'TRAccountsCloudProfileEncrypt' in cloud and 'TRAccountsCloudProfileDecrypt' in cloud and 'TR-CLOUD-PROFILE-ENC-1' in cloud and 'profileKey' in cloud, 'Profile encryption must use a separate owner-only cloud key'
+          assert "keyId != 'profileKey'" in rules and "resource.data.profileEncrypted.backupFormat == 'TR-CLOUD-PROFILE-ENC-1'" in rules and "resource.data.keys().hasAny(['profile', 'data'])" in rules, 'Approved devices must be blocked from legacy plaintext and owner-only profile key'
+          assert 'clearLocalData' in storage and 'secureDeleteKey' in build_workflow, 'Local data/key deletion support missing'
+          firebase = __import__('json').load(open('firebase.json', encoding='utf-8'))
+          assert firebase.get('firestore', {}).get('rules') == 'firestore.rules', 'Firebase deploy config must point to reviewed Firestore rules'
+          assert 'firebase-tools@15.37.0 emulators:exec --only firestore' in open('.github/workflows/validate.yml', encoding='utf-8').read(), 'Firestore rules must be compiled in emulator CI'
+          project_alias = __import__('json').load(open('.firebaserc', encoding='utf-8')).get('projects', {}).get('default')
+          assert project_alias == 'tr-accounts-6de03', 'Firebase project alias must match the app configuration'
+          assert 'npm audit --audit-level=high' in build_workflow and '--omit=dev' not in build_workflow, 'Full dependency audit must include development dependencies'
+          assert 'npm ci --no-audit --no-fund' in build_workflow and 'npm install' not in build_workflow and __import__('os').path.exists('package-lock.json'), 'Committed lockfile and npm ci required for reproducible installs'
+          assert '@grpc/grpc-js' in open('package.json', encoding='utf-8').read() and '1.13.6' in open('package.json', encoding='utf-8').read(), 'Patched grpc override missing'
+          assert 'steps.signing.outputs.configured == \'true\'' in build_workflow and 'secrets.ANDROID_KEYSTORE_BASE64 != \'\'' not in build_workflow, 'Production signing must use step outputs, not secrets in if expressions'
+          assert 'pull_request:' in build_workflow and 'security/play-readiness-remediation' in build_workflow, 'Android build workflow must validate remediation PR/branch'
+          assert 'jarsigner -verify -verbose -certs "$RELEASE_AAB"' in build_workflow and 'apk-release-build-' in build_workflow, 'Production AAB signature verification and release asset publication missing'
+          assert 'Production signer SHA-1 (copy to Firebase Console' in build_workflow and 'steps.oauth.outputs.matched == \'true\'' in build_workflow and 'production verification artifact (not a public release)' in build_workflow, 'Release signing must be verified independently and publication blocked until OAuth SHA-1 matches'
+          assert 'tr_accounts_login_pin_hash_v1' in html and '210000' in html and 'verify(p,localStorage.getItem(K))' in html, 'Login PIN must use salted PBKDF2 and legacy migration'
+          assert 'TR-PROFILE-LOCAL-1' in html and 'encryptObject' in html and 'profileKey,JSON.stringify({name:data.name' not in html, 'Registration/profile values must not be stored as plaintext'
+          assert 'backupFolderCleanup' in storage and 'cleanup warnings' in cloud, 'Account deletion must report incomplete local cleanup'
+          assert 'Legacy migration verification failed' in cloud and 'data:deleteField()' in cloud and 'Legacy plaintext root data removal could not be verified' in cloud, 'Legacy root migration must verify encrypted entries and plaintext deletion'
+          assert "'data'" not in rules.split('allow create: if owner(uid)',1)[1].split(';',1)[0], 'Firestore parent create must not allow plaintext root ledger data'
+          assert "requestId == request.auth.uid && resource.data.requesterUid == request.auth.uid" in rules and 'allow delete: if owner(uid)' in rules, 'Device requester must be allowed to delete only their own request record'
+          assert 'status:"rejected",rejectedAt:serverTimestamp()' in cloud and 'request again' in cloud, 'Owner revocation must reset approval request state'
+          assert 'linkedOwnerUid=approvedOwnerUid||pendingOwnerUid' in cloud and 'trAccountsUsers",linkedOwnerUid,"deviceRequests",uid' in cloud, 'Account deletion must remove linked-owner device request'
           assert 'modePinSkip' in html and 'Skip PIN & Switch' in html and 'switchPinSkip' in html, 'Optional Personal/Business Switching PIN Skip/Disable flow missing'
           assert 'profileGmailStatusCard' not in html and 'id="profileLogout"' not in html, 'Profile must show Gmail email once and keep a single visible Login/Logout button'
           assert 'verifyEntrySet' in cloud and 'Cloud: sync verified' in cloud and 'await syncData();' in cloud, 'Cloud Sync must perform full merge and read-back verification'
-          assert 'allow read: if owner(uid) || approvedDevice(uid)' in rules, 'Firestore profile access must require signed-in owner UID'
+          assert 'allow read: if owner(uid)' in rules and "resource.data.keys().hasAny(['profile', 'data'])" in rules and 'profileEncrypted.backupFormat' in rules, 'Approved-device parent reads must be blocked until legacy profile/ledger migration'
+          assert 'privacy-policy.html' in open('README.md', encoding='utf-8').read() and 'privacy-policy.html' in html, 'Privacy notice must be linked in README and app UI'
+          assert 'PLAY_DATA_SAFETY.md' in open('README.md', encoding='utf-8').read(), 'Data Safety review checklist link missing from README'
           print('Security guardrail assertions passed')
           PY
+      - name: Setup Java 21 for Firestore rules emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile Firestore rules with local emulator
+        run: npx --yes firebase-tools@15.37.0 emulators:exec --only firestore --project demo-tr-accounts "echo Firestore rules compiled"
       - name: Validate JSON files
         run: python3 -m json.tool manifest.webmanifest >/dev/null

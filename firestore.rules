@@ -11,17 +11,34 @@ service cloud.firestore {
 
     match /trAccountsUsers/{uid} {
       // Profile metadata and sync data use owner UID or owner-approved device authorization.
-      allow read: if owner(uid) || approvedDevice(uid);
-      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profile', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) && (request.resource.data.keys().hasAny(['profile', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']));
+      allow read: if owner(uid)
+          || (approvedDevice(uid)
+            && !resource.data.keys().hasAny(['profile', 'data'])
+            && (!resource.data.keys().hasAny(['profileEncrypted'])
+              || (resource.data.profileEncrypted is map
+                && resource.data.profileEncrypted.backupFormat == 'TR-CLOUD-PROFILE-ENC-1')));
+      allow create: if owner(uid) && request.resource.data.keys().hasOnly(['profileEncrypted', 'profileUpdatedAt', 'cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion', 'approvedDevices']) && (request.resource.data.keys().hasAny(['profileEncrypted', 'profileUpdatedAt']) || request.resource.data.keys().hasAny(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']) || request.resource.data.keys().hasAny(['approvedDevices']));
       allow delete: if owner(uid);
       allow update: if (owner(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profile', 'profileUpdatedAt']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profileEncrypted', 'profile', 'profileUpdatedAt'])
+          && (!request.resource.data.keys().hasAny(['profile']) || request.resource.data.profile == resource.data.profile))
         || (owner(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt']))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt'])
+          && !request.resource.data.keys().hasAny(['data']))
+        || (owner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']))
+        || (owner(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedDevices'])
+          && request.resource.data.approvedDevices is list
+          && request.resource.data.approvedDevices.size() <= 20)
         || (approvedDevice(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'updatedAt']))
-        || (owner(uid)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cloudBackup', 'cloudBackupUpdatedAt', 'cloudBackupVersion']));
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvedDevices'])
+          && resource.data.approvedDevices is list
+          && request.resource.data.approvedDevices is list
+          && resource.data.approvedDevices.hasAll(request.resource.data.approvedDevices)
+          && resource.data.approvedDevices.size() == request.resource.data.approvedDevices.size() + 1
+          && request.auth.uid in resource.data.approvedDevices
+          && request.auth.uid not in request.resource.data.approvedDevices);
 
       match /cloudBackups/{chunkId} {
         // Encrypted backup chunks; only the Gmail account owner may access them.
@@ -33,24 +50,38 @@ service cloud.firestore {
       }
 
       match /keyRecovery/{keyId} {
-        allow read, write: if owner(uid) || approvedDevice(uid);
+        // Approved devices may read the ledger key; profile key is owner-only.
+        allow read: if owner(uid) || (approvedDevice(uid) && keyId != 'profileKey');
+        allow create, update, delete: if owner(uid);
       }
 
       match /deviceRequests/{requestId} {
         allow create: if signedIn()
+          && requestId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['requesterUid', 'requesterEmail', 'status', 'requestedAt'])
           && request.resource.data.requesterUid == request.auth.uid
+          && request.resource.data.requesterEmail is string
           && request.resource.data.status == 'pending'
           && request.resource.data.requestedAt is timestamp;
         allow read: if owner(uid)
-          || (signedIn() && resource.data.requesterUid == request.auth.uid);
+          || (signedIn() && requestId == request.auth.uid && resource.data.requesterUid == request.auth.uid);
         allow update: if (owner(uid)
+            && request.resource.data.keys().hasOnly(['requesterUid', 'requesterEmail', 'status', 'requestedAt', 'approvedAt', 'rejectedAt'])
             && request.resource.data.requesterUid == resource.data.requesterUid
-            && request.resource.data.status in ['approved', 'rejected'])
-          || (signedIn() && resource.data.requesterUid == request.auth.uid
+            && request.resource.data.requesterEmail == resource.data.requesterEmail
+            && request.resource.data.requestedAt == resource.data.requestedAt
+            && ((request.resource.data.status == 'approved' && request.resource.data.approvedAt is timestamp)
+              || (request.resource.data.status == 'rejected' && request.resource.data.rejectedAt is timestamp)))
+          || (signedIn() && requestId == request.auth.uid
+            && resource.data.requesterUid == request.auth.uid
             && resource.data.status == 'rejected'
+            && request.resource.data.keys().hasOnly(['requesterUid', 'requesterEmail', 'status', 'requestedAt', 'approvedAt', 'rejectedAt'])
+            && request.resource.data.requesterUid == request.auth.uid
+            && request.resource.data.requesterEmail == resource.data.requesterEmail
             && request.resource.data.status == 'pending'
-            && request.resource.data.requesterUid == request.auth.uid);
-        allow delete: if owner(uid);
+            && request.resource.data.requestedAt is timestamp);
+        allow delete: if owner(uid)
+          || (signedIn() && requestId == request.auth.uid && resource.data.requesterUid == request.auth.uid);
       }
     }
   }

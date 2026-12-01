@@ -4,6 +4,7 @@
   "private": true,
   "description": "TR Accounts mobile ledger",
   "scripts": {
+    "test": "node tests/business-suite-storage.test.cjs && node tests/account-deletion.test.cjs",
     "android:sync": "cap sync android",
     "ios:sync": "cap sync ios",
     "ios:build": "cap sync ios && xcodebuild -workspace ios/App/App.xcworkspace -scheme App -sdk iphonesimulator -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build"
@@ -20,5 +21,8 @@
   "devDependencies": {
     "@capacitor/cli": "^7.4.0",
     "esbuild": "^0.25.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
   }
 }

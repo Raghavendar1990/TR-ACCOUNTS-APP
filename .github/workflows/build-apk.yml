@@ -1,12 +1,16 @@
 name: Build Android APK
 permissions:
-  contents: write
+  contents: read
 on:
   push:
+    branches: [main, security/play-readiness-remediation]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 jobs:
   apk:
+    outputs:
+      production_release_ready: ${{ steps.oauth.outputs.matched }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -18,12 +22,29 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: mkdir -p web && cp index.html storage.js manifest.webmanifest sw.js cloud.js business-suite.js firebase-config.js 'trlogo-1024(1).png' web/ && cp -r icons web/icons
-      - run: npm install
+      - run: mkdir -p web && cp index.html storage.js manifest.webmanifest sw.js cloud.js business-suite.js account-deletion.mjs firebase-config.js privacy-policy.html 'trlogo-1024(1).png' web/ && cp -r icons web/icons
+      - run: npm ci --no-audit --no-fund
+      - name: Run security/storage migration tests
+        run: npm test
+      - name: Audit all dependencies for high severity vulnerabilities
+        run: npm audit --audit-level=high
       - run: npx esbuild cloud.js --bundle --format=esm --outfile=web/cloud.js
       - name: Configure Firebase Android and sync Capacitor
         run: |
           npx cap add android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path('android/build.gradle')
+          s=p.read_text()
+          s2=re.sub(r"com\.android\.tools\.build:gradle:[0-9.]+", "com.android.tools.build:gradle:8.10.1", s)
+          if s2==s:
+              raise SystemExit("Could not safely identify generated Android Gradle Plugin version")
+          p.write_text(s2)
+          if "com.android.tools.build:gradle:8.10.1" not in p.read_text():
+              raise SystemExit("AGP 8.10.1 pin verification failed")
+          print("Pinned Android Gradle Plugin 8.10.1 for API 36 support.")
+          PY
           cp google-services.json android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
@@ -43,6 +64,7 @@ jobs:
             private SecretKey getKey() throws Exception { KeyStore ks=KeyStore.getInstance("AndroidKeyStore"); ks.load(null); if(ks.containsAlias(ALIAS)) return (SecretKey)ks.getKey(ALIAS,null); KeyGenerator kg=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore"); kg.init(new KeyGenParameterSpec.Builder(ALIAS,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build()); return kg.generateKey(); }
             @PluginMethod public void secureEncrypt(PluginCall call){try{String data=call.getString("data");boolean isBase64=call.getBoolean("isBase64",false);if(data==null){call.reject("Missing data");return;}byte[] input=isBase64?Base64.decode(data,Base64.DEFAULT):data.getBytes(StandardCharsets.UTF_8);Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.ENCRYPT_MODE,getKey());byte[] encrypted=cipher.doFinal(input);call.resolve(new JSObject().put("iv",Base64.encodeToString(cipher.getIV(),Base64.NO_WRAP)).put("ciphertext",Base64.encodeToString(encrypted,Base64.NO_WRAP)));}catch(Exception e){call.reject("Keystore encryption failed: "+e.getMessage(),e);}}
             @PluginMethod public void secureDecrypt(PluginCall call){try{String iv=call.getString("iv"),ciphertext=call.getString("ciphertext");boolean isBase64=call.getBoolean("isBase64",false);if(iv==null||ciphertext==null){call.reject("Missing IV or ciphertext");return;}Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,getKey(),new GCMParameterSpec(128,Base64.decode(iv,Base64.DEFAULT)));byte[] plain=cipher.doFinal(Base64.decode(ciphertext,Base64.DEFAULT));String result=isBase64?Base64.encodeToString(plain,Base64.NO_WRAP):new String(plain,StandardCharsets.UTF_8);call.resolve(new JSObject().put("data",result));}catch(Exception e){call.reject("Keystore decryption failed: "+e.getMessage(),e);}}
+            @PluginMethod public void secureDeleteKey(PluginCall call){try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);if(ks.containsAlias(ALIAS))ks.deleteEntry(ALIAS);call.resolve(new JSObject().put("success",true));}catch(Exception e){call.reject("Keystore key deletion failed",e);}}
           }
           """ % pkg)
           biometric=root/'java'/Path(*pkg.split('.'))/'TRBiometricPlugin.java'
@@ -142,41 +164,101 @@ jobs:
           colors=root/'values';colors.mkdir(parents=True,exist_ok=True)
           colors.joinpath('ic_launcher_background.xml').write_text('<resources><color name="ic_launcher_background">#FFFFFF</color></resources>')
           PY
-      - name: Force Android launcher icon to the TR logo
+      - name: Harden generated Android manifest and target API
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import xml.etree.ElementTree as ET
+          android='http://schemas.android.com/apk/res/android'
+          tools='http://schemas.android.com/tools'
+          ET.register_namespace('android',android)
+          ET.register_namespace('tools',tools)
           manifest=Path('android/app/src/main/AndroidManifest.xml')
-          text=manifest.read_text()
-          # Explicitly point both launcher icon variants at freshly generated resources.
-          text=re.sub(r'<application\\b', '<application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"', text, count=1)
-          if 'android:icon="@mipmap/ic_launcher"' not in text or 'android:roundIcon="@mipmap/ic_launcher_round"' not in text:
-            raise SystemExit("Launcher icon manifest update failed: application tag was not patched")
-          manifest.write_text(text)
-          res=Path('android/app/src/main/res')
-          # Put the adaptive foreground in drawable-nodpi so resource lookup is density-independent.
-          source=res/'mipmap-xxxhdpi'/'ic_launcher_foreground.png'
-          target=res/'drawable-nodpi'; target.mkdir(parents=True,exist_ok=True)
-          if source.exists():
-            import shutil
-            shutil.copy2(source,target/'ic_launcher_foreground.png')
+          tree=ET.parse(manifest)
+          root=tree.getroot()
+          app=root.find('application')
+          if app is None: raise SystemExit('Generated Android manifest has no application element')
+          app.set(f'{{{android}}}allowBackup','false')
+          # Let Gradle build types set debuggable (debug=true, release=false); avoid Android lint HardcodedDebugMode.
+          app.attrib.pop(f'{{{android}}}debuggable',None)
+          app.set(f'{{{android}}}fullBackupContent','@xml/backup_rules')
+          app.set(f'{{{android}}}dataExtractionRules','@xml/data_extraction_rules')
+          legacy_permissions=('android.permission.READ_GSERVICES','android.permission.USE_FINGERPRINT','com.google.android.providers.gsf.permission.READ_GSERVICES')
+          for element in list(root):
+            if element.tag in ('uses-permission','uses-permission-sdk-23') and element.attrib.get(f'{{{android}}}name') in legacy_permissions:
+              root.remove(element)
+          # Capacitor/Google/biometric libraries may re-add these during manifest merge.
+          # Add explicit merge-removal markers so the final packaged APK is clean.
+          for permission in legacy_permissions:
+            for tag in ('uses-permission','uses-permission-sdk-23'):
+              marker=ET.Element(tag,{f'{{{android}}}name':permission,f'{{{tools}}}node':'remove'})
+              root.append(marker)
+          tree.write(manifest,encoding='utf-8',xml_declaration=True)
+          variables=Path('android/variables.gradle')
+          if variables.exists():
+            text=variables.read_text()
+            text=re.sub(r'compileSdkVersion\s*=\s*\d+','compileSdkVersion = 36',text)
+            text=re.sub(r'targetSdkVersion\s*=\s*\d+','targetSdkVersion = 36',text)
+            variables.write_text(text)
+          gradle=Path('android/app/build.gradle')
+          text=gradle.read_text()
+          text=re.sub(r'compileSdkVersion\s+\d+','compileSdkVersion 36',text)
+          text=re.sub(r'targetSdkVersion\s+\d+','targetSdkVersion 36',text)
+          gradle.write_text(text)
+          resources=Path('android/app/src/main/res/xml'); resources.mkdir(parents=True,exist_ok=True)
+          resources.joinpath('backup_rules.xml').write_text('<full-backup-content><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></full-backup-content>')
+          resources.joinpath('data_extraction_rules.xml').write_text('<data-extraction-rules><cloud-backup><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></cloud-backup><device-transfer><exclude domain="root" path="."/><exclude domain="file" path="."/><exclude domain="database" path="."/><exclude domain="sharedpref" path="."/></device-transfer></data-extraction-rules>')
+          ET.parse(manifest)
+          print('Manifest parsed; allowBackup disabled and target API 36 configured. Build types set debuggability safely.')
+          PY
+      - name: Force Android launcher icon to the TR logo
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          android='http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android',android)
+          manifest=Path('android/app/src/main/AndroidManifest.xml')
+          tree=ET.parse(manifest); root=tree.getroot(); app=root.find('application')
+          if app is None: raise SystemExit('Application element not found')
+          app.set(f'{{{android}}}icon','@mipmap/ic_launcher')
+          app.set(f'{{{android}}}roundIcon','@mipmap/ic_launcher_round')
+          tree.write(manifest,encoding='utf-8',xml_declaration=True)
+          resources=Path('android/app/src/main/res')
+          source=resources/'mipmap-xxxhdpi'/'ic_launcher_foreground.png'
+          target=resources/'drawable-nodpi'; target.mkdir(parents=True,exist_ok=True)
+          if not source.exists(): raise SystemExit('TR launcher foreground icon is missing')
+          import shutil
+          shutil.copy2(source,target/'ic_launcher_foreground.png')
+          adaptive=resources/'mipmap-anydpi-v26'
           for name in ('ic_launcher.xml','ic_launcher_round.xml'):
-            p=res/'mipmap-anydpi-v26'/name
+            p=adaptive/name
             if p.exists():
               p.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/ic_launcher_background"/><foreground android:drawable="@drawable/ic_launcher_foreground"/></adaptive-icon>')
+          ET.parse(manifest)
+          print('Launcher icon attributes updated without duplicate manifest entries.')
           PY
+      - name: Install Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: true
+      - name: Install Android API 36 SDK components
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0"
       - name: Configure optional stable Android signing
+        id: signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          echo "configured=false" >> "$GITHUB_OUTPUT"
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Stable signing secrets not configured; using Android debug signing for this build."
+            echo "Stable Android signing secrets missing; production APK/AAB will be skipped. Debug APK remains debug-signed."
             exit 0
           fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
           mkdir -p android/app/keystore
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/keystore/tr-accounts-release.jks
           python3 - <<'PY'
@@ -193,8 +275,12 @@ jobs:
                   }
               }
               buildTypes {
-                  debug {
+                  release {
                       signingConfig signingConfigs.release
+                      minifyEnabled false
+                  }
+                  debug {
+                      signingConfig signingConfigs.debug
                   }
               }
           """
@@ -209,31 +295,153 @@ jobs:
           cat > gradle-mirror.init.gradle <<'GRADLE'
           allprojects {
               repositories {
-                  maven { url 'https://maven.aliyun.com/repository/central' }
-                  maven { url 'https://maven.aliyun.com/repository/google' }
-                  maven { url 'https://repo.maven.apache.org/maven2' }
                   maven { url 'https://dl.google.com/dl/android/maven2' }
+                  maven { url 'https://repo.maven.apache.org/maven2' }
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
               }
           }
           settingsEvaluated { settings ->
               settings.pluginManagement.repositories {
-                  maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
-                  maven { url 'https://maven.aliyun.com/repository/google' }
-                  maven { url 'https://maven.aliyun.com/repository/central' }
                   gradlePluginPortal()
                   google()
                   mavenCentral()
+                  maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
+                  maven { url 'https://maven.aliyun.com/repository/google' }
+                  maven { url 'https://maven.aliyun.com/repository/central' }
               }
           }
           GRADLE
-      - name: Build APK
+      - name: Build debug APK
         env:
           ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/app/keystore/tr-accounts-release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: cd android && ./gradlew --init-script ../gradle-mirror.init.gradle --refresh-dependencies assembleDebug
-      - name: Verify APK signature and package
+      - name: Build signed production APK and AAB (when release signing is configured)
+        id: production
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p android/app/keystore
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/keystore/tr-accounts-release.jks
+          cd android
+          ./gradlew --init-script ../gradle-mirror.init.gradle assembleRelease bundleRelease
+          cd ..
+          RELEASE_APK=android/app/build/outputs/apk/release/app-release.apk
+          RELEASE_AAB=android/app/build/outputs/bundle/release/app-release.aab
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose "$RELEASE_APK"
+          "$AAPT" dump badging "$RELEASE_APK" | grep -q "targetSdkVersion:'36'"
+          mkdir -p verified/release
+          "$AAPT" dump xmltree "$RELEASE_APK" AndroidManifest.xml | tee verified/release/manifest-tree.txt
+          MANIFEST_TREE="$(cat verified/release/manifest-tree.txt)" python3 - <<'PY'
+          import os,re
+          tree=os.environ["MANIFEST_TREE"]
+          def require_false(name):
+            lines=[line for line in tree.splitlines() if "android:"+name in line]
+            if not lines: raise SystemExit("Merged manifest missing "+name)
+            line=lines[-1]
+            m=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",line)
+            if m:
+              if m.group(1).lower()!="0x0": raise SystemExit(name+" must be false: "+line)
+            elif not re.search(r"=\s*false(?:\s|$)",line,re.I):
+              raise SystemExit("Could not verify "+name+" as false: "+line)
+          require_false("debuggable")
+          require_false("allowBackup")
+          PY
+          cp "$RELEASE_APK" verified/release/TR-Accounts-v1.0-release.apk
+          cp "$RELEASE_AAB" verified/release/TR-Accounts-v1.0-release.aab
+          jarsigner -verify -verbose -certs "$RELEASE_AAB"
+          echo "built=true" >> "$GITHUB_OUTPUT"
+          rm -f android/app/keystore/tr-accounts-release.jks
+      - name: Verify production signer, package, target SDK, and permissions
+        id: release_verify
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' && steps.production.outputs.built == 'true' }}
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          APK=verified/release/TR-Accounts-v1.0-release.apk
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > verified/release/cert.txt
+          "$AAPT" dump badging "$APK" | grep -E "package:|sdkVersion:|targetSdkVersion:"
+          "$AAPT" dump badging "$APK" | grep -q "package: name='com.raghavendar.traccountsledger'"
+          "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | tee verified/release/manifest-tree.txt
+          MANIFEST_TREE="$(cat verified/release/manifest-tree.txt)" python3 - <<'PY'
+          import os,re
+          tree=os.environ["MANIFEST_TREE"]
+          def require_false(name):
+            lines=[line for line in tree.splitlines() if "android:"+name in line]
+            if not lines: raise SystemExit("Merged manifest missing "+name)
+            line=lines[-1]
+            m=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",line)
+            if m:
+              if m.group(1).lower()!="0x0": raise SystemExit(name+" must be false: "+line)
+            elif not re.search(r"=\s*false(?:\s|$)",line,re.I):
+              raise SystemExit("Could not verify "+name+" as false: "+line)
+          require_false("debuggable")
+          require_false("allowBackup")
+          PY
+          "$AAPT" dump permissions "$APK" | tee verified/release/permissions.txt
+          if grep -E 'android.permission.(SEND_SMS|RECEIVE_SMS|READ_SMS|WRITE_SMS|READ_PHONE_STATE|READ_PHONE_NUMBERS|CALL_PHONE|READ_CALL_LOG|WRITE_CALL_LOG|READ_CONTACTS|WRITE_CONTACTS|ACCESS_FINE_LOCATION|ACCESS_COARSE_LOCATION|CAMERA|RECORD_AUDIO|MANAGE_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES|READ_MEDIA_IMAGES|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|READ_GSERVICES|USE_FINGERPRINT)' verified/release/permissions.txt; then
+            echo "Unexpected sensitive or unused permission in production APK."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import re,os
+          output=open('verified/release/cert.txt',encoding='utf-8').read()
+          match=re.search(r'SHA-1 digest: ([0-9A-Fa-f:]+)',output)
+          if not match: raise SystemExit('Production signer SHA-1 unavailable from apksigner')
+          signer=match.group(1).replace(':','').lower()
+          print('Production signer SHA-1 (copy to Firebase Console and the FIREBASE_OAUTH_SHA1S secret): '+signer)
+          with open('verified/release/cert.txt','a',encoding='utf-8') as f:
+            f.write('Production signer SHA-1: '+signer+'\\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a',encoding='utf-8') as f:
+            f.write('sha1='+signer+'\\n')
+          PY
+      - name: Verify production signer matches Firebase OAuth SHA-1
+        id: oauth
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.release_verify.outputs.sha1 != '' }}
+        env:
+          FIREBASE_OAUTH_SHA1S: ${{ secrets.FIREBASE_OAUTH_SHA1S }}
+        run: |
+          echo "matched=false" >> "$GITHUB_OUTPUT"
+          python3 - <<'PY'
+          import json,re,os
+          with open('verified/release/cert.txt',encoding='utf-8') as f:
+            m=re.search(r'Production signer SHA-1: ([0-9a-f]+)',f.read())
+          if not m: raise SystemExit('Release signer SHA-1 missing')
+          signer=m.group(1).lower()
+          configured={x.replace(':','').lower() for x in re.split(r'[ ,\\s]+',os.environ.get('FIREBASE_OAUTH_SHA1S','').strip()) if x}
+          if not configured: raise SystemExit('FIREBASE_OAUTH_SHA1S secret is missing. Production build is signed but not publishable until Firebase OAuth SHA-1 is configured.')
+          cap=json.load(open('capacitor.config.json',encoding='utf-8'))
+          package=cap.get('appId','')
+          cfg=json.load(open('google-services.json',encoding='utf-8'))
+          packages=[c.get('client_info',{}).get('android_client_info',{}).get('package_name') for c in cfg.get('client',[])]
+          if package not in packages: raise SystemExit(f'google-services.json package mismatch: expected {package}')
+          if signer not in configured: raise SystemExit(f'Production signer SHA-1 {signer} does not match Firebase OAuth SHA-1 secret list')
+          print('Production signer SHA-1 matches the configured Firebase OAuth SHA-1 list and package.')
+          PY
+          echo "matched=true" >> "$GITHUB_OUTPUT"
+      - name: Upload production verification artifact (not a public release)
+        if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.signing.outputs.configured == 'true' && steps.production.outputs.built == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: TR-Accounts-v1.0-Production-Verification
+          path: verified/release/
+      - name: Upload signed production APK and AAB for verified release
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.oauth.outputs.matched == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: TR-Accounts-v1.0-Production
+          path: verified/release/
+      - name: Verify debug APK signature and package
         run: |
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
@@ -250,17 +458,68 @@ jobs:
             echo "Unexpected sensitive permission in APK manifest; review and remove or justify before publishing."
             exit 1
           fi
-          cp "$APK" verified/TR-Accounts-v1.0.apk
+          "$AAPT" dump badging "$APK" | grep -q "package: name='com.raghavendar.traccountsledger'"
+          "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
+          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | tee verified/manifest-tree.txt
+          MANIFEST_TREE="$(cat verified/manifest-tree.txt)" python3 - <<'PY'
+          import os,re
+          tree=os.environ["MANIFEST_TREE"]
+          debug_lines=[line for line in tree.splitlines() if "android:debuggable" in line]
+          if not debug_lines: raise SystemExit("Merged manifest missing android:debuggable")
+          debug_line=debug_lines[-1]
+          dm=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",debug_line)
+          if dm:
+            if dm.group(1).lower()!="0xffffffff": raise SystemExit("Debug APK must be debuggable: "+debug_line)
+          elif not re.search(r"=\s*true(?:\s|$)",debug_line,re.I):
+            raise SystemExit("Could not verify debug APK debuggable=true: "+debug_line)
+          lines=[line for line in tree.splitlines() if "android:allowBackup" in line]
+          if not lines: raise SystemExit("Merged manifest missing android:allowBackup")
+          line=lines[-1]
+          m=re.search(r"=\(type 0x12\)(0x[0-9a-fA-F]+)",line)
+          if m:
+            if m.group(1).lower()!="0x0": raise SystemExit("android:allowBackup must be false: "+line)
+          elif not re.search(r"=\s*false(?:\s|$)",line,re.I):
+            raise SystemExit("Could not verify android:allowBackup false: "+line)
+          PY
+          cp "$APK" verified/TR-Accounts-v1.0-debug.apk
           rm -f android/app/keystore/tr-accounts-release.jks
       - uses: actions/upload-artifact@v6
         with:
           name: TR-Accounts-v1.0-APK
-          path: verified/TR-Accounts-v1.0.apk
-      - name: Publish permanent APK release asset
+          path: verified/TR-Accounts-v1.0-debug.apk
+  publish:
+    needs: apk
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download debug APK artifact
+        uses: actions/download-artifact@v6
+        with:
+          name: TR-Accounts-v1.0-APK
+      - name: Publish debug APK prerelease asset
         uses: softprops/action-gh-release@v3.0.4
         with:
-          tag_name: apk-build-${{ github.run_number }}
-          name: TR Accounts APK build ${{ github.run_number }}
-          files: verified/TR-Accounts-v1.0.apk
+          tag_name: apk-debug-build-${{ github.run_number }}
+          name: TR Accounts DEBUG APK build ${{ github.run_number }}
+          files: TR-Accounts-v1.0-debug.apk
+          draft: false
+          prerelease: true
+      - name: Download verified production APK/AAB artifact
+        if: ${{ needs.apk.outputs.production_release_ready == 'true' }}
+        uses: actions/download-artifact@v6
+        with:
+          name: TR-Accounts-v1.0-Production
+          path: verified/release
+      - name: Publish signed production APK and AAB release assets
+        if: ${{ needs.apk.outputs.production_release_ready == 'true' }}
+        uses: softprops/action-gh-release@v3.0.4
+        with:
+          tag_name: apk-release-build-${{ github.run_number }}
+          name: TR Accounts Production build ${{ github.run_number }}
+          files: |
+            verified/release/TR-Accounts-v1.0-release.apk
+            verified/release/TR-Accounts-v1.0-release.aab
           draft: false
           prerelease: false
