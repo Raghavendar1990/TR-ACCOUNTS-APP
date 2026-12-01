@@ -23,7 +23,7 @@ export async function deleteFirestoreSubcollections({ db, uid, names, collection
         await batch.commit();
       }
 
-      // Read-after-write verification is required before the parent owner document is removed.
+      // read-after-write verification is required before the parent owner document is removed.
       const remaining = await getDocs(ref);
       const count = Number.isFinite(remaining.size) ? remaining.size : Array.from(remaining.docs || []).length;
       if (count !== 0) {
