@@ -29,8 +29,10 @@ jobs:
         run: cp cloud.js /tmp/tr-accounts-cloud.mjs && node --check /tmp/tr-accounts-cloud.mjs
       - name: Validate Business Suite JavaScript
         run: node --check business-suite.js
-      - name: Test Business Suite encrypted-storage migration
-        run: node tests/business-suite-storage.test.cjs
+      - name: Test security/storage migration suite
+        run: npm test
+      - name: Validate account deletion helper JavaScript
+        run: node --check account-deletion.mjs
       - name: Verify security and data-safety guardrails
         run: |
           python3 - <<'PY'
@@ -39,6 +41,7 @@ jobs:
           rules = open('firestore.rules', encoding='utf-8').read()
           storage = open('storage.js', encoding='utf-8').read()
           business = open('business-suite.js', encoding='utf-8').read()
+          deletion = open('account-deletion.mjs', encoding='utf-8').read()
           assert 'AES-GCM' in storage and 'device-data-key' in storage and 'crypto.subtle.generateKey' in storage, 'Automatic device encryption key and AES-GCM local encryption missing'
           assert 'TR-BUSINESS-ENC-1' in business and 'storage.encryptObject' in business and 'storage.decryptObject' in business, 'Business Suite local records must use device encryption'
           assert 'migrateLegacyBusinessStorage' in business and 'await persistBusinessSnapshot' in business, 'Legacy plaintext Business Suite storage migration must encrypt before replacing local data'
@@ -110,6 +113,7 @@ jobs:
           assert 'bundleRelease' in build_workflow and 'app-release.aab' in build_workflow, 'Production AAB build path missing'
           assert 'Verify production signer, package, target SDK, and permissions' in build_workflow and 'Verify production signer matches Firebase OAuth SHA-1' in build_workflow and 'FIREBASE_OAUTH_SHA1S' in build_workflow, 'Production Firebase Console SHA-1 gate missing'
           assert 'TRAccountsDeleteAccount' in cloud and 'deleteAccountData' in html and 'deleteUser(user)' in cloud, 'In-app account deletion path missing'
+          assert 'deleteFirestoreSubcollections' in cloud and 'read-after-write verification' in deletion and 'remaining.size' in deletion, 'Account deletion must verify every subcollection is empty before removing owner document'
           assert 'cloudDeleted' in cloud and 'authDeleted' in cloud and 'clearLocalData' in cloud and 'signOut(auth)' in cloud, 'Account deletion must report partial failures and always attempt local cleanup/sign-out'
           assert 'TRAccountsRequestDeviceApproval' in cloud and 'TRAccountsReviewDeviceRequests' in cloud and 'deviceApprovalBtn' in html, 'Second-device request and owner approval UI missing'
           assert 'TRAccountsCheckDeviceApproval' in cloud and 'TRAccountsRevokeApprovedDevice' in cloud and 'cloudOwnerRef(currentUser)' in cloud, 'Approved second devices must check, sync to owner UID, and be revocable'
