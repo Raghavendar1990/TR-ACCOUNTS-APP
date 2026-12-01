@@ -3,7 +3,7 @@
 This is a draft internal checklist, not a submitted Play Console declaration.
 
 ## Data types observed in code
-- Personal information: optional name, phone, date of birth, age, gender; Google account email and UID.
+- Personal information: full name, phone number, date of birth, and gender are required during local registration; age is calculated from date of birth. Google account email and UID are processed for sign-in. Phone number is not SMS-verified.
 - Financial information / user-generated content: ledger transactions, business records, invoices, inventory, proofs/attachments.
 - App activity: sync and backup metadata, account/device approval request records.
 - No SMS/self-SMS/phone OTP; no contacts, location, camera, microphone, or advertising SDK use identified in the current source.
